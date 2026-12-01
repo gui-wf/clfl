@@ -1,0 +1,24 @@
+# Open questions
+
+Status: active
+Created: 2026-12-01
+
+Each question has one next drill: the smallest action that would answer it or move it. [U] facts in design.md point here.
+
+| # | Question | Next drill |
+|---|---|---|
+| 1 | Does every `x-api-token-group` name map to a `scopes_supported` entry by a rule, and where does the rule break? | Run one read-only `search` that lists all group names, diff them against `scopes_supported`, and record the exceptions in the Cloudflare lens. |
+| 2 | Does Cloudflare's DCR match loopback redirects by port, or by host only? | Register one client on port A, authorize with a redirect on port B, and record the answer. |
+| 3 | How stable is the refusal format (`missingScope`, the "No OAuth scope covers" sentence)? | Write the live read-only pin test first, before any parser, and run it weekly. |
+| 4 | What are `execute`'s limits on body size, CPU time and subrequests? | Send growing read-only payloads through `execute` until it refuses, and record each limit with the date. |
+| 5 | Do the Memoria admission numbers (JW 0.90, LaBSE gap +0.0461) hold for Cloudflare operation summaries and zone names? | Embed the 3776 op summaries with LaBSE, build synonym and noise pairs from the seed corpus, and measure the bands. |
+| 6 | Where do encoders run: in spirivia-gpud, or in-process on CPU? | Time LaBSE and the NLI model on CPU on bubble-gum for one embed of 20 words; compare with a socket round trip to the engine. |
+| 7 | What should spirivia's `decide` op take and return? | Write the request and response JSON for one clfl stage 4 call, and propose it on the spirivia `decide` thread. |
+| 8 | Is a pointer-head decision model good enough to pick among 5 to 20 operation choices? | Run Strands Decider 2B on the seed corpus's ambiguous items through `generate` as a stand-in, and score it against the expected choices. |
+| 9 | Is generative argument filling interactive on the shared engine with JSON-schema constraint? | When the schema-constraint PR lands, time one fill for the purge example with a warm prefix cache. |
+| 10 | Should minting exist at all, as an explicit interop word for terraform and wrangler? | List the tasks Guilherme ran in the last month that needed a REST token, and count them. Zero means no. |
+| 11 | How is a lens found for a server that is not Cloudflare? | Check whether MCP server metadata or the tool descriptions could point at a lens URL, by reading two other public MCP servers' `initialize` replies. |
+| 12 | What goes into history, and is it private enough? | Decide which fields a correction stores (phrase, op id, argument names, not values) and write the schema. |
+| 13 | How does clfl choose between several accounts? | Probe `GET /accounts` with a multi-account login and see whether the grant is per account. |
+| 14 | How long is the repertoire cache good for, and what does a stale cache cost? | Fetch `tools/list` and the spec fingerprint daily for two weeks and log when they change. |
+| 15 | How do reserved words and intent words collide in practice (`show me the zones`)? | Run the seed corpus through the word grammar and list every intent that starts with a reserved word. |
