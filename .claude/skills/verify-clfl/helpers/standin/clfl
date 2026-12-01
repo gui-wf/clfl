@@ -1,0 +1,369 @@
+#!/usr/bin/env nix-shell
+#! nix-shell -i python3 -p python3
+"""clfl STAND-IN, for proving the verify-clfl skill before the real binary exists. Not clfl.
+
+Speaks a slice of the documented surface (docs/design.md 1.1, 1.3): server, login (browser via
+$BROWSER, headless two-step with `login finish=<url>`), logout, whoami, tools, intent words with
+exact and form (Jaro-Winkler >= 0.90) matching, plans for writes (exit 11), dry, run <plan> yes,
+missingScope refusal -> consent for granted + needed (exit 3), one-key scope add on a terminal.
+No meaning/decision/generative stages: it says "did not try meaning (no engine)".
+Never opens a browser except $BROWSER; never prints a token. Based on the cfmcp.py and
+cfmcp_login.py prototypes that worked against mcp.cloudflare.com."""
+import base64, hashlib, http.server, json, os, re, secrets, sys, threading, time, urllib.error, urllib.parse, urllib.request
+
+def xdg(k, d): return os.path.join(os.environ.get(k) or os.path.join(os.environ["HOME"], d), "clfl")
+CONF, STATE, CACHE = xdg("XDG_CONFIG_HOME", ".config"), xdg("XDG_STATE_HOME", ".local/state"), xdg("XDG_CACHE_HOME", ".cache")
+for d in (CONF, STATE, CACHE, STATE + "/plans", STATE + "/pending"): os.makedirs(d, mode=0o700, exist_ok=True)
+CREDS = STATE + "/credentials.json"
+UA = {"User-Agent": "clfl-standin/0"}
+CHANGED = None
+
+class Exit(Exception):
+    def __init__(s, code, obj, human): s.code, s.obj, s.human = code, obj, human
+
+def wsecret(path, obj):
+    tmp = path + ".tmp"; fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    os.write(fd, json.dumps(obj).encode()); os.close(fd); os.replace(tmp, path)
+def rjson(path, default=None):
+    try: return json.load(open(path))
+    except FileNotFoundError: return default
+
+def server():
+    try: return open(CONF + "/server").read().strip()
+    except FileNotFoundError: return "https://mcp.cloudflare.com/mcp"
+def origin(u): p = urllib.parse.urlparse(u); return f"{p.scheme}://{p.netloc}"
+def metadata(): return json.load(urllib.request.urlopen(urllib.request.Request(origin(server()) + "/.well-known/oauth-authorization-server", headers=UA), timeout=20))
+def post(u, d, form=False):
+    b = urllib.parse.urlencode(d).encode() if form else json.dumps(d).encode()
+    h = dict(UA, **{"Content-Type": "application/x-www-form-urlencoded" if form else "application/json"})
+    r = urllib.request.urlopen(urllib.request.Request(u, b, h), timeout=20).read()
+    return json.loads(r) if r.strip() else {}
+
+# ---------- auth ----------
+def store_tokens(t, client_id, old):
+    c = {"server": server(), "client_id": client_id, "access_token": t["access_token"], "refresh_token": t.get("refresh_token"),
+         "scope": t.get("scope", ""), "expires_at": time.time() + int(t.get("expires_in", 3600))}
+    wsecret(CREDS, c)
+    if old and old.get("refresh_token") and old["refresh_token"] != c["refresh_token"]:
+        try: post(metadata()["revocation_endpoint"], {"token": old["refresh_token"], "client_id": old["client_id"]}, form=True)
+        except Exception: pass
+    return c
+
+def begin_login(scopes, listen):
+    md = metadata(); old = rjson(CREDS)
+    want = sorted(set(scopes) | set((old or {}).get("scope", "").split()) | {"offline_access"})
+    srv = None
+    if listen:
+        got = {}
+        class H(http.server.BaseHTTPRequestHandler):
+            def do_GET(s):
+                got.update(urllib.parse.parse_qsl(urllib.parse.urlparse(s.path).query))
+                s.send_response(200); s.end_headers(); s.wfile.write(b"clfl: done, you can close this tab.")
+            def log_message(s, *a): pass
+        srv = http.server.HTTPServer(("127.0.0.1", 0), H); srv.got = got
+        redirect = f"http://127.0.0.1:{srv.server_address[1]}/cb"
+    else: redirect = "http://127.0.0.1:8976/cb"
+    c = post(md["registration_endpoint"], {"client_name": "clfl", "redirect_uris": [redirect], "grant_types": ["authorization_code", "refresh_token"], "token_endpoint_auth_method": "none"})
+    v = secrets.token_urlsafe(48); ch = base64.urlsafe_b64encode(hashlib.sha256(v.encode()).digest()).rstrip(b"=").decode()
+    stt = secrets.token_urlsafe(16); pid = "c" + secrets.token_hex(2)
+    url = md["authorization_endpoint"] + "?" + urllib.parse.urlencode({"response_type": "code", "client_id": c["client_id"], "redirect_uri": redirect,
+          "scope": " ".join(want), "state": stt, "code_challenge": ch, "code_challenge_method": "S256", "resource": server()})
+    wsecret(f"{STATE}/pending/{pid}.json", {"client_id": c["client_id"], "redirect": redirect, "verifier": v, "state": stt, "scope": want, "iss": md["issuer"]})
+    return pid, url, srv, want
+
+def finish_login(pid, redirect_url):
+    p = rjson(f"{STATE}/pending/{pid}.json")
+    if not p: raise Exit(2, {"kind": "error", "code": "no_pending", "next": "clfl login"}, "no login is waiting; run: clfl login")
+    q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(redirect_url).query)) if "=" in redirect_url else {"code": redirect_url, "state": p["state"]}
+    if not secrets.compare_digest(q.get("state", ""), p["state"]): raise Exit(2, {"kind": "error", "code": "state_mismatch"}, "the redirect does not belong to this login (state mismatch)")
+    if q.get("iss") and q["iss"] != p["iss"]: raise Exit(2, {"kind": "error", "code": "iss_mismatch"}, "issuer mismatch")
+    if "error" in q: raise Exit(3, {"kind": "error", "code": q["error"], "next": "clfl login"}, f"consent not given ({q['error']}); your old login is unchanged")
+    md = metadata()
+    t = post(md["token_endpoint"], {"grant_type": "authorization_code", "code": q["code"], "redirect_uri": p["redirect"], "client_id": p["client_id"], "code_verifier": p["verifier"], "resource": server()}, form=True)
+    os.remove(f"{STATE}/pending/{pid}.json")
+    return store_tokens(t, p["client_id"], rjson(CREDS))
+
+def latest_pending():
+    fs = sorted((os.path.getmtime(f"{STATE}/pending/{f}"), f[:-5]) for f in os.listdir(STATE + "/pending"))
+    return fs[-1][1] if fs else None
+
+def login(scopes, headless, o):
+    use_browser = bool(os.environ.get("BROWSER")) and not headless
+    pid, url, srv, want = begin_login(scopes, use_browser)
+    if not use_browser:
+        raise Exit(3, {"kind": "consent", "url": url, "pending": pid, "scopes": want, "next": "open url, then: clfl login finish=<redirect url>"},
+                   f"open this in a browser and approve:\n  {url}\nthen paste the address you land on:\n  clfl login finish=<that address>")
+    say(o, f"opening the browser to grant: {' '.join(want)}")
+    def serve():
+        while "code" not in srv.got and "error" not in srv.got: srv.handle_request()
+    th = threading.Thread(target=serve, daemon=True); th.start()
+    os.spawnvp(os.P_WAIT, os.environ["BROWSER"], [os.environ["BROWSER"], url])
+    th.join(300)
+    if not srv.got: raise Exit(3, {"kind": "error", "code": "no_callback"}, "no answer from the browser within 5 min; old login unchanged")
+    return finish_login(pid, "http://x/cb?" + urllib.parse.urlencode(srv.got))
+
+def access():
+    c = rjson(CREDS)
+    if not c or c.get("server") != server(): raise Exit(3, {"kind": "error", "code": "not_logged_in", "next": "clfl login"}, "not logged in to " + server() + "; run: clfl login")
+    if c["expires_at"] - 30 < time.time():
+        if not c.get("refresh_token"): raise Exit(3, {"kind": "error", "code": "expired", "next": "clfl login"}, "login expired; run: clfl login")
+        t = post(metadata()["token_endpoint"], {"grant_type": "refresh_token", "refresh_token": c["refresh_token"], "client_id": c["client_id"]}, form=True)
+        c = store_tokens(t, c["client_id"], None)
+    return c
+
+# ---------- mcp ----------
+class Mcp:
+    def __init__(s): s.sid, s.n, s.tok = None, 0, access()["access_token"]
+    def rpc(s, method, params=None, note=False):
+        s.n += 1; body = {"jsonrpc": "2.0", "method": method, **({"params": params} if params is not None else {})}
+        if not note: body["id"] = s.n
+        h = dict(UA, **{"Authorization": "Bearer " + s.tok, "Content-Type": "application/json", "Accept": "application/json, text/event-stream"})
+        if s.sid: h["Mcp-Session-Id"] = s.sid
+        try: r = urllib.request.urlopen(urllib.request.Request(server(), json.dumps(body).encode(), h), timeout=60)
+        except urllib.error.HTTPError as e:
+            if e.code == 401: raise Exit(3, {"kind": "error", "code": "unauthorized", "next": "clfl login"}, "the server rejected the login; run: clfl login")
+            raise Exit(5, {"kind": "error", "code": "http", "status": e.code}, f"server answered HTTP {e.code}")
+        s.sid = r.headers.get("Mcp-Session-Id") or s.sid; raw = r.read().decode()
+        if note or not raw.strip(): return None
+        if raw.lstrip().startswith("{"): return json.loads(raw)
+        for line in raw.splitlines():
+            if line.startswith("data:"):
+                m = json.loads(line[5:])
+                if m.get("id") == s.n: return m
+    def start(s):
+        s.rpc("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "clfl-standin", "version": "0"}})
+        s.rpc("notifications/initialized", note=True); return s
+
+def discover(o):
+    m = Mcp().start(); tools = m.rpc("tools/list")["result"]["tools"]
+    fp = hashlib.sha256(json.dumps(tools, sort_keys=True).encode()).hexdigest()[:12]
+    old = rjson(CACHE + "/repertoire.json")
+    if old and old["server"] == server() and old["fingerprint"] != fp:
+        a, b = {t["name"] for t in old["tools"]}, {t["name"] for t in tools}
+        changed = sorted(n for n in a & b if json.dumps(next(t for t in old["tools"] if t["name"] == n), sort_keys=True) != json.dumps(next(t for t in tools if t["name"] == n), sort_keys=True))
+        global CHANGED
+        CHANGED = {"from": old["fingerprint"], "to": fp, "added": sorted(b - a), "removed": sorted(a - b), "changed": changed}
+        say(o, f"repertoire changed ({old['fingerprint']} -> {fp}): added {sorted(b - a)} removed {sorted(a - b)} changed {changed}")
+    json.dump({"server": server(), "fingerprint": fp, "tools": tools}, open(CACHE + "/repertoire.json", "w"))
+    return m, tools, fp
+
+def effect(t):
+    an = t.get("annotations") or {}
+    return "read" if an.get("readOnlyHint") is True else "write"
+
+# ---------- words ----------
+def jw(a, b):
+    if a == b: return 1.0
+    la, lb = len(a), len(b)
+    if not la or not lb: return 0.0
+    r = max(la, lb) // 2 - 1; ma, mb = [False] * la, [False] * lb; m = 0
+    for i, c in enumerate(a):
+        for j in range(max(0, i - r), min(lb, i + r + 1)):
+            if not mb[j] and b[j] == c: ma[i] = mb[j] = True; m += 1; break
+    if not m: return 0.0
+    k = t = 0
+    for i in range(la):
+        if ma[i]:
+            while not mb[k]: k += 1
+            t += a[i] != b[k]; k += 1
+    j = (m / la + m / lb + (m - t / 2) / m) / 3
+    p = 0
+    for x, y in zip(a[:4], b[:4]):
+        if x != y: break
+        p += 1
+    return j + p * 0.1 * (1 - j)
+
+OPTS = {"json": ["json", "--json", "-j"], "dry": ["dry", "--dry-run", "dry-run", "dryrun", "--dry", "--dryrun", "-n"], "yes": ["yes", "--yes", "-y", "y"]}
+def parse_opts(words):
+    o = {"json": False, "dry": False, "yes": False}; rest = []; i = 0
+    while i < len(words):
+        w = words[i].lower()
+        if w == "dry" and i + 1 < len(words) and words[i + 1].lower() == "run": o["dry"] = True; i += 2; continue
+        hit = next((k for k, v in OPTS.items() if w in v), None)
+        if not hit:  # form evidence for option spellings: "--dyr-run", "jsno"
+            best = max(((jw(w.lstrip("-"), s.lstrip("-")), k) for k, v in OPTS.items() for s in v if len(s.lstrip("-")) > 3), default=(0, None))
+            if best[0] >= 0.90 and w.startswith("-"): hit = best[1]
+        if hit: o[hit] = True
+        else: rest.append(words[i])
+        i += 1
+    o["json"] = o["json"] or not sys.stdout.isatty()
+    return o, rest
+
+def stem(w): return w[:-1] if len(w) > 4 and w.endswith("s") else w
+def say(o, line):
+    if not o["json"]: print(line, flush=True)
+
+def resolve(words, tools, o):
+    kv = dict(w.split("=", 1) for w in words if "=" in w and not w.startswith("="))
+    free = [w for w in words if "=" not in w]
+    seen = rjson(CACHE + "/seen.json", {})
+    best, notes, used = [], [], set()
+    for t in tools:
+        # read verbs are implied when unsaid ("dns records" lists them); write verbs must be said
+        toks = [stem(x) for x in t["name"].lower().split("_") if not (effect(t) == "read" and x in ("list", "get", "show"))] or [t["name"].lower()]
+        score, why = 0, []
+        for tok in toks:
+            for w in free:
+                lw = stem(re.sub(r"[^a-z0-9.\-]", "", w.lower()))
+                s = 1.0 if lw == tok else jw(lw, tok)
+                if s >= 0.90:
+                    score += 1; why.append((w, tok, s)); break
+        best.append((score / len(toks), score, t, why))
+    best.sort(key=lambda x: (-x[0], -x[1]))
+    if not best or best[0][1] == 0 or best[0][0] < 0.5:
+        near = [b[2]["name"] for b in best[:3]]
+        raise Exit(2, {"kind": "near", "said": " ".join(words), "near": near, "note": "did not try meaning (no engine)"},
+                   f"nothing here matches {' '.join(words)!r} by words or spelling; did not try meaning (no engine).\nnear: {', '.join(near)}")
+    if len(best) > 1 and best[1][:2] == best[0][:2]:
+        ch = [{"n": i + 1, "text": b[2]["name"]} for i, b in enumerate(best[:2])]
+        raise Exit(10, {"kind": "question", "id": "q" + secrets.token_hex(2), "choices": ch, "next": "say it with more words"},
+                   "two readings are close:\n" + "\n".join(f"  {c['n']}  {c['text']}" for c in ch))
+    t, why = best[0][2], best[0][3]
+    for w, tok, s in why:
+        used.add(w)
+        if s < 1.0: notes.append(f'"{w}" read as {tok} (form {s:.2f})')
+    props = t["inputSchema"].get("properties", {}); req = t["inputSchema"].get("required", [])
+    args = {}
+    for k, v in kv.items():
+        target = k if k in props else next((p for p in props if jw(k.lower(), p) >= 0.90), None)
+        if target:
+            hit = max(((jw(v.lower(), k), k) for k in seen.get(target, [])), default=(0, None))
+            if 0.90 <= hit[0] < 1.0: notes.append(f'"{v}" read as {hit[1]} (form {hit[0]:.2f})'); v = hit[1]
+            args[target] = int(v) if props[target].get("type") == "integer" and v.isdigit() else v
+        if target and target != k: notes.append(f'"{k}=" read as {target}= (form)')
+    left = [w for w in free if w not in used and w.lower() not in ("my", "the", "of", "for", "in", "on", "at", "to", "a", "all", "show", "list", "me")]
+    for p in req:
+        if p in args: continue
+        known = seen.get(p, [])
+        for w in list(left):
+            hit = max(((jw(w.lower(), k), k) for k in known), default=(0, None))
+            if hit[0] >= 0.90:
+                args[p] = hit[1]; left.remove(w)
+                if hit[1] != w: notes.append(f'"{w}" read as {hit[1]} (form {hit[0]:.2f})')
+                break
+        else:
+            if p not in args and len([q for q in req if q not in args]) == 1 and len(left) == 1 and props[p].get("type") == "string":
+                args[p] = left.pop()
+    missing = [p for p in req if p not in args]
+    if missing:
+        raise Exit(10, {"kind": "question", "id": "q" + secrets.token_hex(2), "op": t["name"], "missing": missing, "next": f"clfl {' '.join(words)} {missing[0]}=<value>"},
+                   f"{t['name']} needs {', '.join(missing)}; say it as {missing[0]}=<value>")
+    return t, args, notes
+
+def remember(v):
+    seen = rjson(CACHE + "/seen.json", {})
+    rows = v if isinstance(v, list) else []
+    for r in rows:
+        if isinstance(r, dict) and "name" in r and "status" in r: seen.setdefault("zone", []); seen["zone"] = sorted(set(seen["zone"]) | {r["name"]})
+    json.dump(seen, open(CACHE + "/seen.json", "w"))
+
+def call(m, t, args):
+    r = m.rpc("tools/call", {"name": t["name"], "arguments": args})
+    if "error" in r: return {"error": r["error"]}
+    res = r["result"]; sc = res.get("structuredContent") or {}
+    text = " ".join(c.get("text", "") for c in res.get("content", []))
+    if res.get("isError"):
+        ms = sc.get("missingScope") or (re.search(r"missingScope[\"']?\s*[:=]\s*[\"']?([\w.:\-]+)", text) or [None, None])[1]
+        return {"refused": True, "missingScope": ms, "raw": text[:300]}
+    return {"value": sc.get("result", sc) if sc else text}
+
+# ---------- commands ----------
+def cmd_intent(words, o):
+    m, tools, fp = discover(o)
+    t, args, notes = resolve(words, tools, o)
+    eff = effect(t)
+    if eff == "read" and not o["dry"]:
+        say(o, f"reading: {t['name']} {json.dumps(args) if args else ''}".rstrip() + (f"  ({'; '.join(notes)})" if notes else ""))
+        r = call(m, t, args)
+        if r.get("refused"): return refusal(r, None, o)
+        remember(r["value"])
+        if o["json"]: return 0, {"kind": "result", "op": t["name"], "args": args, "notes": notes, "value": r["value"]}, None
+        return 0, None, json.dumps(r["value"], indent=1)
+    pid = "p" + secrets.token_hex(2)
+    plan = {"id": pid, "said": " ".join(words), "op": t["name"], "args": args, "effect": eff, "notes": notes, "repertoire": fp, "state": "proposed"}
+    json.dump(plan, open(f"{STATE}/plans/{pid}.json", "w"))
+    human = (f"plan {pid}  ({eff}: proposed, not run" + (", dry: nothing sent" if o["dry"] else "") + ")\n"
+             f"  {t['name']} {json.dumps(args)}" + (f"\n  from: {'; '.join(notes)}" if notes else "") + f"\nrun it: clfl run {pid} yes")
+    if o["dry"] or o["json"] or not sys.stdin.isatty():
+        return 11, {"kind": "plan", "id": pid, "writes": eff == "write", "op": t["name"], "args": args, "dry": o["dry"], "notes": notes, "next": f"clfl run {pid} yes"}, human
+    print(human.rsplit("\n", 1)[0]); ans = input("run it? [y/N] ").strip().lower()
+    if ans not in ("y", "yes", "sim", "s"): return 11, None, f"not run. later: clfl run {pid} yes"
+    return run_plan(pid, o)
+
+def refusal(r, pid, o):
+    ms = r.get("missingScope")
+    if not ms: return 4, {"kind": "error", "code": "refused", "raw": r["raw"]}, "refused by the server: " + r["raw"]
+    granted = rjson(CREDS, {}).get("scope", "").split()
+    if sys.stdin.isatty() and not o["json"] and os.environ.get("BROWSER"):
+        print(f"needs: {ms} (you have {' '.join(granted)})")
+        if input(f"open the browser to grant {ms}? [Y/n] ").strip().lower() in ("", "y", "yes", "s", "sim"):
+            login([ms], False, o); print(f"granted {ms}.")
+            return run_plan(pid, o) if pid else (0, None, "granted; say it again")
+        return 3, None, "not granted; nothing ran"
+    cpid, url, _, want = begin_login([ms], False)
+    return 3, {"kind": "consent", "url": url, "pending": cpid, "missingScope": ms, "granted": granted, "asking": want, "plan": pid,
+               "next": "open url, then: clfl login finish=<redirect url>" + (f"; then clfl run {pid} yes" if pid else "")}, \
+        f"needs: {ms}\nopen: {url}\nthen: clfl login finish=<address you land on>"
+
+def run_plan(pid, o):
+    plan = rjson(f"{STATE}/plans/{pid}.json")
+    if not plan: return 2, {"kind": "error", "code": "no_plan", "id": pid}, f"no plan {pid}"
+    m, tools, fp = discover(o)
+    t = next((x for x in tools if x["name"] == plan["op"]), None)
+    props = (t or {}).get("inputSchema", {})
+    bad = (not t) or [k for k in plan["args"] if k not in props.get("properties", {})] or [k for k in props.get("required", []) if k not in plan["args"]]
+    if bad:
+        return 2, {"kind": "error", "code": "stale_plan", "id": pid, "op": plan["op"], "problem": bad if t else "operation gone"}, \
+            f"plan {pid} no longer fits the server ({'operation ' + plan['op'] + ' gone' if not t else 'fields ' + str(bad)}); say it again"
+    r = call(m, t, plan["args"])
+    if r.get("refused"):
+        plan["state"] = "refused"; json.dump(plan, open(f"{STATE}/plans/{pid}.json", "w")); return refusal(r, pid, o)
+    plan["state"] = "done"; json.dump(plan, open(f"{STATE}/plans/{pid}.json", "w"))
+    return 0, {"kind": "result", "plan": pid, "value": r["value"]}, f"ran {pid}: {json.dumps(r['value'])}"
+
+def main(argv):
+    o, w = parse_opts(argv)
+    if not w: return 2, {"kind": "error", "code": "usage"}, "say what you want done, e.g. clfl list my zones"
+    head = w[0].lower()
+    if head == "server":
+        open(CONF + "/server", "w").write(w[1] + "\n"); return 0, {"kind": "server", "url": w[1]}, f"server: {w[1]}"
+    if head == "login":
+        fin = next((x.split("=", 1)[1] for x in w[1:] if x.startswith("finish=")), None)
+        if fin:
+            c = finish_login(latest_pending(), fin)
+            return 0, {"kind": "login", "scopes": c["scope"].split()}, "logged in; scopes: " + c["scope"]
+        c = login([x for x in w[1:] if x != "headless"] or ["zone.read"], "headless" in w[1:], o)
+        return 0, {"kind": "login", "scopes": c["scope"].split()}, "logged in; scopes: " + c["scope"]
+    if head == "logout":
+        c = rjson(CREDS)
+        if c:
+            ep = metadata()["revocation_endpoint"]
+            for k in ("refresh_token", "access_token"):
+                if c.get(k): post(ep, {"token": c[k], "client_id": c["client_id"]}, form=True)
+            os.remove(CREDS)
+        return 0, {"kind": "logout"}, "logged out; tokens revoked at the server"
+    if head == "whoami":
+        c = access()
+        return 0, {"kind": "whoami", "server": c["server"], "scopes": c["scope"].split(), "expires_in": int(c["expires_at"] - time.time())}, \
+            f"server: {c['server']}\nscopes: {c['scope']}\nexpires in {int(c['expires_at'] - time.time())} s"
+    if head == "tools":
+        m, tools, fp = discover(o)
+        return 0, {"kind": "tools", "fingerprint": fp, "tools": [{"name": t["name"], "effect": effect(t), "input": t["inputSchema"]} for t in tools]}, \
+            "\n".join(f"{t['name']:22} {effect(t):5}  {t.get('description', '')[:70]}" for t in tools)
+    if head == "run" and len(w) > 1:
+        if not (o["yes"] or "yes" in w[2:]) and not sys.stdin.isatty():
+            return 11, {"kind": "error", "code": "needs_yes", "next": f"clfl run {w[1]} yes"}, f"say: clfl run {w[1]} yes"
+        return run_plan(w[1], o)
+    if head == "show" and len(w) > 1:
+        p = rjson(f"{STATE}/plans/{w[1]}.json"); return (0, p, json.dumps(p, indent=1)) if p else (2, {"kind": "error", "code": "no_plan"}, "no such plan")
+    return cmd_intent(w, o)
+
+if __name__ == "__main__":
+    o, _ = parse_opts(sys.argv[1:])
+    try: code, obj, human = main(sys.argv[1:])
+    except Exit as e: code, obj, human = e.code, e.obj, e.human
+    except urllib.error.URLError as e: code, obj, human = 5, {"kind": "error", "code": "network", "detail": str(e)}, f"network: {e}"
+    if o["json"]:
+        if obj is not None: print(json.dumps(dict(obj, repertoire_changed=CHANGED) if CHANGED and isinstance(obj, dict) else obj))
+    elif human: print(human)
+    sys.exit(code)
