@@ -130,7 +130,7 @@ The core knows MCP and OAuth. It learns the rest at runtime ([0002](decisions/00
 
 ### 3.2 Operations, not tools
 
-The unit the user means is an operation. On a plain MCP server an operation is a tool. On Cloudflare's server there are three tools (`docs`, `search`, `execute`) [V] and the 3776 operations live in the spec that `search` exposes (2354 paths, `x-api-token-group` per op, no `operationId`) [V].
+The unit the user means is an operation. On a plain MCP server an operation is a tool. On Cloudflare's server the tool list changes: three tools (`docs`, `search`, `execute`) on 1 Dec 2026 afternoon, five by that evening (`whoami` and `submit_feedback` added) [V], which is the repertoire drift clfl is built for, and the 3776 operations live in the spec that `search` exposes (2354 paths, `x-api-token-group` per op, no `operationId`) [V].
 
 A **lens** bridges that, as data. A lens says, for one server:
 
