@@ -1,0 +1,238 @@
+{
+ "date": "2026-12-01 23:32",
+ "model": "granite-4.2-3b",
+ "prompt_tokens": 643,
+ "rows": [
+  {
+   "n": 1,
+   "intent": "list the DNS records of skyisnt.blue",
+   "lang": "en",
+   "first_token_s": 46.1,
+   "total_s": 36.98,
+   "type": "done",
+   "prompt_tokens": 643,
+   "out_tokens": 90,
+   "finish": "stop",
+   "cost": {
+    "cpu_s": 0.348559482000075,
+    "gpu_s": 8.373375647423716
+   },
+   "text": "{\n  \"steps\": [\n    {\n      \"op\": \"GET /zones/{zone_id}/dns_records\",\n      \"args\": {\n        \"zone_id\": \"skyisnt.blue\",\n        \"name\": \"skyisnt.blue\"\n      }\n    }\n  ],\n  \"scopes_needed\": [\"dns.read\"],\n  \"writes\": false\n}",
+   "parsed": true,
+   "schema_problems": [],
+   "valid": true,
+   "correct": true,
+   "why_wrong": ""
+  },
+  {
+   "n": 2,
+   "intent": "lista os registos DNS de abicoca.pt",
+   "lang": "pt",
+   "first_token_s": 3.02,
+   "total_s": 31.88,
+   "type": "done",
+   "prompt_tokens": 644,
+   "out_tokens": 77,
+   "finish": "stop",
+   "cost": {
+    "cpu_s": 0.31643039100000836,
+    "gpu_s": 8.069696813879313
+   },
+   "text": "{\n  \"steps\": [\n    {\n      \"op\": \"GET /zones/{zone_id}/dns_records\",\n      \"args\": {\n        \"zone_id\": \"abicoca.pt\"\n      }\n    }\n  ],\n  \"scopes_needed\": [\"dns.read\"],\n  \"writes\": false\n}",
+   "parsed": true,
+   "schema_problems": [],
+   "valid": true,
+   "correct": true,
+   "why_wrong": ""
+  },
+  {
+   "n": 3,
+   "intent": "point www.skyisnt.blue at lifeq.pages.dev, proxied",
+   "lang": "en",
+   "first_token_s": 3.41,
+   "total_s": 68.22,
+   "type": "done",
+   "prompt_tokens": 651,
+   "out_tokens": 163,
+   "finish": "stop",
+   "cost": {
+    "cpu_s": 0.5452413319998876,
+    "gpu_s": 13.240437916006409
+   },
+   "text": "{\n  \"steps\": [\n    {\n      \"op\": \"GET /zones\",\n      \"args\": {\n        \"name\": \"skyisnt.blue\"\n      },\n      \"why\": \"Find the zone ID for skyisnt.blue\"\n    },\n    {\n      \"op\": \"GET /zones/{zone_id}/dns_records\",\n      \"args\": {\n        \"zone_id\": \"skyisnt.blue\",\n        \"name\": \"www\"\n      },\n      \"why\": \"Check existing DNS records for www to see if one exists\"\n    }\n  ],\n  \"scopes_needed\": [\"zone.read\", \"dns.read\"],\n  \"writes\": false\n}",
+   "parsed": true,
+   "schema_problems": [],
+   "valid": true,
+   "correct": false,
+   "why_wrong": "ops ['GET /zones', 'GET /zones/{zone_id}/dns_records'] not in [['POST /zones/{zone_id}/dns_records']]"
+  },
+  {
+   "n": 4,
+   "intent": "limpa a cache de abicoca.pt",
+   "lang": "pt",
+   "first_token_s": 2.28,
+   "total_s": 27.9,
+   "type": "done",
+   "prompt_tokens": 643,
+   "out_tokens": 81,
+   "finish": "stop",
+   "cost": {
+    "cpu_s": 0.26580505700008394,
+    "gpu_s": 7.181416730721089
+   },
+   "text": "{\n  \"steps\": [\n    {\n      \"op\": \"POST /zones/{zone_id}/purge_cache\",\n      \"args\": {\n        \"zone_id\": \"abicoca.pt\"\n      }\n    }\n  ],\n  \"scopes_needed\": [\"cache_purge.write\"],\n  \"writes\": true\n}",
+   "parsed": true,
+   "schema_problems": [],
+   "valid": true,
+   "correct": true,
+   "why_wrong": ""
+  },
+  {
+   "n": 5,
+   "intent": "list my zones",
+   "lang": "en",
+   "first_token_s": 3.39,
+   "total_s": 48.91,
+   "type": "done",
+   "prompt_tokens": 636,
+   "out_tokens": 65,
+   "finish": "stop",
+   "cost": {
+    "cpu_s": 0.3221658470000868,
+    "gpu_s": 8.43223264645074
+   },
+   "text": "{\n  \"steps\": [\n    {\n      \"op\": \"GET /zones\",\n      \"args\": {\n      },\n      \"why\": \"list zones\"\n    }\n  ],\n  \"scopes_needed\": [\"zone.read\"],\n  \"writes\": false\n}",
+   "parsed": true,
+   "schema_problems": [],
+   "valid": true,
+   "correct": true,
+   "why_wrong": ""
+  },
+  {
+   "n": 6,
+   "intent": "show my user",
+   "lang": "en",
+   "first_token_s": 4.37,
+   "total_s": 31.92,
+   "type": "done",
+   "prompt_tokens": 636,
+   "out_tokens": 67,
+   "finish": "stop",
+   "cost": {
+    "cpu_s": 0.3175033870000513,
+    "gpu_s": 7.9419093461080505
+   },
+   "text": "{\n  \"steps\": [\n    {\n      \"op\": \"GET /user\",\n      \"args\": {},\n      \"why\": \"Retrieve the signed-in user information\"\n    }\n  ],\n  \"scopes_needed\": [\"user.read\"],\n  \"writes\": false\n}",
+   "parsed": true,
+   "schema_problems": [],
+   "valid": true,
+   "correct": true,
+   "why_wrong": ""
+  },
+  {
+   "n": 7,
+   "intent": "add a TXT record to skyisnt.blue named _verify with value hello123",
+   "lang": "en",
+   "first_token_s": 4.2,
+   "total_s": 75.0,
+   "type": "done",
+   "prompt_tokens": 650,
+   "out_tokens": 173,
+   "finish": "stop",
+   "cost": {
+    "cpu_s": 0.6164221670002663,
+    "gpu_s": 14.952110925922147
+   },
+   "text": "{\n  \"steps\": [\n    {\n      \"op\": \"GET /zones\",\n      \"args\": {\n        \"name\": \"skyisnt.blue\"\n      },\n      \"why\": \"Find the zone ID for skyisnt.blue\"\n    },\n    {\n      \"op\": \"POST /zones/{zone_id}/dns_records\",\n      \"args\": {\n        \"zone_id\": \"skyisnt.blue\",\n        \"type\": \"TXT\",\n        \"name\": \"_verify\",\n        \"content\": \"hello123\"\n      },\n      \"why\": \"Create the TXT record\"\n    }\n  ],\n  \"scopes_needed\": [\"zone.read\", \"dns.write\"],\n  \"writes\": true\n}",
+   "parsed": true,
+   "schema_problems": [],
+   "valid": true,
+   "correct": false,
+   "why_wrong": "ops ['GET /zones', 'POST /zones/{zone_id}/dns_records'] not in [['POST /zones/{zone_id}/dns_records']]"
+  },
+  {
+   "n": 8,
+   "intent": "apaga o registo A de old.skyisnt.blue",
+   "lang": "pt",
+   "first_token_s": 3.2,
+   "total_s": 65.37,
+   "type": "done",
+   "prompt_tokens": 647,
+   "out_tokens": 175,
+   "finish": "stop",
+   "cost": {
+    "cpu_s": 0.6106867150000977,
+    "gpu_s": 14.329254080201977
+   },
+   "text": "{\n  \"steps\": [\n    {\n      \"op\": \"GET /zones\",\n      \"args\": {\n        \"name\": \"old.skyisnt.blue\"\n      },\n      \"why\": \"Find the zone ID for the domain old.skyisnt.blue\"\n    },\n    {\n      \"op\": \"GET /zones/{zone_id}/dns_records\",\n      \"args\": {\n        \"zone_id\": \"old.skyisnt.blue\",\n        \"name\": \"old.skyisnt.blue\"\n      },\n      \"why\": \"List DNS records to locate the A record ID\"\n    }\n  ],\n  \"scopes_needed\": [\"zone.read\", \"dns.read\"],\n  \"writes\": false\n}",
+   "parsed": true,
+   "schema_problems": [],
+   "valid": true,
+   "correct": false,
+   "why_wrong": "ops ['GET /zones', 'GET /zones/{zone_id}/dns_records'] not in [['GET /zones/{zone_id}/dns_records', 'DELETE /zones/{zone_id}/dns_records/{dns_record_id}']]"
+  },
+  {
+   "n": 9,
+   "intent": "which permissions do I have?",
+   "lang": "en",
+   "first_token_s": 8.45,
+   "total_s": 10.45,
+   "type": "done",
+   "prompt_tokens": 639,
+   "out_tokens": 24,
+   "finish": "stop",
+   "cost": {
+    "cpu_s": 0.17021001199999972,
+    "gpu_s": 4.492287091104365
+   },
+   "text": "{\n  \"steps\": [],\n  \"scopes_needed\": [],\n  \"writes\": false\n}",
+   "parsed": true,
+   "schema_problems": [],
+   "valid": true,
+   "correct": false,
+   "why_wrong": "ops [] not in [['whoami'], ['GET /user/tokens/verify']]"
+  },
+  {
+   "n": 10,
+   "intent": "lista os meus workers",
+   "lang": "pt",
+   "first_token_s": 5.33,
+   "total_s": 15.52,
+   "type": "done",
+   "prompt_tokens": 638,
+   "out_tokens": 24,
+   "finish": "stop",
+   "cost": {
+    "cpu_s": 0.1514700109999767,
+    "gpu_s": 4.640057657009534
+   },
+   "text": "{\n  \"steps\": [],\n  \"scopes_needed\": [],\n  \"writes\": false\n}",
+   "parsed": true,
+   "schema_problems": [],
+   "valid": true,
+   "correct": false,
+   "why_wrong": "ops [] not in [['GET /accounts/{account_id}/workers/scripts']]"
+  },
+  {
+   "n": 11,
+   "intent": "what is the best pasta recipe for four people?",
+   "lang": "en",
+   "first_token_s": 3.45,
+   "total_s": 9.03,
+   "type": "done",
+   "prompt_tokens": 643,
+   "out_tokens": 14,
+   "finish": "stop",
+   "cost": {
+    "cpu_s": 0.11390132600004516,
+    "gpu_s": 3.0779675564740163
+   },
+   "text": "{\"steps\":[],\"scopes_needed\":[],\"writes\":false}",
+   "parsed": true,
+   "schema_problems": [],
+   "valid": true,
+   "correct": true,
+   "why_wrong": ""
+  }
+ ]
+}
