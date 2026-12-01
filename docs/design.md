@@ -16,7 +16,7 @@ Tags: **[V]** verified by a live probe on 1 Dec 2026. **[M]** measured earlier a
 
 ### 1.1 One word grammar for people and agents
 
-The command line is words, not flags. `clfl <intent words>` is the main form. A few leading words are reserved. Options are `key=value` words. This keeps the help text free of double hyphens and lets an agent and a person type the same thing.
+The command line is intent words first. `clfl <intent words>` is the main form. Options are understood in any common spelling: `--dry-run`, `dry-run`, `dryrun` and `key=value` resolve through the same cascade as the rest of the line, so a person and an agent each type what they are used to (decision 0010).
 
 ```
 clfl <intent ...>                 understand, then read now or propose a plan

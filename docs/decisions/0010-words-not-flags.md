@@ -1,20 +1,20 @@
-# 0010. Words and key=value, not long flags
+# 0010. Intent words first, flags accepted too
 
-Status: accepted (2026-12-01)
+Date: 1 Dec 2026.
 
 ## Context
 
-Guilherme's text rule bans double hyphens everywhere, help text included. arena-cfmcp reached the same answer. clfl's main input is free words anyway.
-
-## Options considered
-
-- Reserved leading words plus `key=value` options (chosen).
-- clap-style long flags - break the text rule and split the grammar between "intent words" and "machine flags".
+An earlier draft dropped long flags, reading Guilherme's no-double-hyphen rule as covering CLI syntax. That rule governs prose (docs, comments, messages), not command lines, so it decides nothing here. The question is only what a person or agent naturally types.
 
 ## Decision
 
-The grammar is in design.md 1.1. A reserved word at the start is a command; everything else is intent.
+`clfl <intent words>` is the main form. Options are understood in every common spelling: `--dry-run`, `dry-run`, `dryrun`, `dry run` and `key=value` all resolve through the same input cascade as the rest of the line (exact, then form evidence). Help text shows the word form first and the flag form beside it.
 
-## Consequences
+## Why
 
-- An intent that starts with a reserved word (`show me ...`) needs care: reserved words take fixed arity, and a mismatch falls back to intent.
+clfl meets its user where they are. People and agents trained on other CLIs type flags; people describing intent type words. Refusing either is a mistake clfl would be making, not the user.
+
+## Rejected
+
+- Words only: rejects the most common CLI habit, on a misread premise.
+- Flags only: splits the grammar into intent and machine syntax and makes the free-text form second class.

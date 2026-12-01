@@ -11,5 +11,5 @@ One record per decision. Write-once: superseded, never edited. [V] marks a fact 
 - [0007](0007-scopes-from-plan.md) - scopes come from the plan; narrowing and logout revoke
 - [0008](0008-shared-engine.md) - models run on the shared local engine
 - [0009](0009-constant-programs-and-path-guard.md) - constant programs, JSON-literal arguments, path guard
-- [0010](0010-words-not-flags.md) - words and key=value, not long flags
+- [0010](0010-words-not-flags.md) - intent words first, flags accepted too
 - [0011](0011-rust-single-binary.md) - one Rust crate, one binary, MIT
