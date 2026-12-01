@@ -157,15 +157,15 @@ Each stage reads the words, the repertoire and the history, and returns `Evidenc
 | # | Stage | Reads | Admits when | Cost |
 |---|---|---|---|---|
 | 1 | Exact | op names, paths, `METHOD path`, user aliases from history | exact token match | microseconds |
-| 2 | Form | the same, plus zone and record names from the last reads | Jaro-Winkler >= 0.90 [M: 233 real strings] | sub-millisecond |
-| 3 | Meaning | op summaries embedded once per repertoire | top cosine beats the field by the noise gap [M: LaBSE fp16 +0.0461 passes, e5-small +0.0084 fails] | one embed call |
+| 2 | Form | the same, plus zone and record names from the last reads | Jaro-Winkler >= 0.93 [M: 6016 Cloudflare strings, 170 queries; 0.90 let 2 wrong through. Memoria: 0.90 on 233 strings] | sub-millisecond |
+| 3 | Meaning | op summaries embedded once per repertoire | top cosine beats the field by the noise gap [M: on Cloudflare vocabulary LaBSE fails, gap -0.253 cosine and -0.175 margin; it offers a top-5, never admits alone. Memoria: LaBSE fp16 +0.0461 passed] | one embed call |
 | 4 | Decision | the state plus a typed short list of candidates | probability over choices; low max becomes a question | one decide call |
 | 5 | Generative | the chosen op's schema | fills arguments under the schema; the Guard validates | one generate call |
 
 Rules that hold across stages:
 
-- **Form evidence below 0.90 counts for nothing.** It is not a weak signal. The 233-string measure showed noise above that line.
-- **Meaning never auto-runs a write.** It may auto-run a read only when the synonym and noise bands are disjoint for the model in use. LaBSE passes that test. e5-small does not.
+- **Form evidence below 0.93 counts for nothing.** It is not a weak signal. On Cloudflare's vocabulary, noise reached Jaro-Winkler 0.9314 ("list kv stores" to "list k2 streams"), so Memoria's 0.90 is too low here ([eval/tolerance/RESULTS.md](../eval/tolerance/RESULTS.md)). Damerau-Levenshtein similarity >= 0.75 separates the same typos with a wider gap and is the candidate second check.
+- **Meaning never auto-runs a write.** It may auto-run a read only when the synonym and noise bands are disjoint for the model in use. On Cloudflare's vocabulary LaBSE fails that test (bands overlap by 0.25 cosine), so for now meaning only builds the short list for stage 4: the right operation is in its top 5 for 31 of 50 synonyms and 6 of 24 analogies.
 - **NLI as a check, not a picker.** A small DeBERTa-v3 NLI model (about 90 MB INT8, 10 to 15 ms on CPU) [M] checks that the echoed interpretation entails the user's words before a read runs on meaning alone. A failed entailment turns the run into a question.
 - **Decision models pick from typed choices.** Pointer-head models (Strands Decider 2B, Kev, Laya/Von) take a state and a list of choices and return probabilities. The core builds the choices from the repertoire. The model cannot invent an operation.
 - **The generative model fills, the core judges.** Its output is parsed against the op's discovered schema. A field that fails validation goes back as an Observation once, then becomes a question.
@@ -226,7 +226,7 @@ All model calls go through one trait. The core never links a model runtime ([000
 | Stage | Typical failure | Caught by |
 |---|---|---|
 | Exact | stale alias after a repertoire change | fingerprint check marks the history entry stale |
-| Form | two zones one edit apart (`abicoca.pt`, `abicoca.pl`) | two candidates above 0.90 become a question |
+| Form | two zones one edit apart (`abicoca.pt`, `abicoca.pl`) | two candidates above 0.93 become a question |
 | Meaning | "purge" near "delete" in embedding space | writes never auto-run; NLI check on reads |
 | Decision | confident pick among wrong choices | choices come only from the repertoire; probability shown; writes wait |
 | Generative | plausible but invalid argument | schema validation, one retry with the Observation, then a question |
@@ -300,7 +300,7 @@ pub async fn resolve(cx: Context<'_>, stages: &[&dyn StageDyn], admit: &Admissio
 
 // admit.rs
 pub enum Outcome { RunRead(Plan), Propose(Plan), Ask(Question), Near(Vec<OpId>) }
-pub struct Admission { pub form_min: f32 /* 0.90 */, pub meaning_gap: f32, pub meaning_reads_allowed: bool }
+pub struct Admission { pub form_min: f32 /* 0.93, eval/tolerance */, pub meaning_gap: f32, pub meaning_reads_allowed: bool }
 impl Admission { pub fn decide(&self, ev: &[Evidence], rep: &Repertoire) -> Outcome { todo!() } }
 
 // plan.rs
