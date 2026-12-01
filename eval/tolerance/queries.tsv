@@ -1,0 +1,171 @@
+# id	lang	kind	query	target (alternates split by |, matched case-insensitively against the vocabulary; none = must not resolve)
+t01	en	typo	zoens	zones|zone
+t02	en	typo	dns_recrods	dns_records
+t03	en	typo	dns recods	dns_records|dns records for a zone
+t04	en	typo	wokers	workers
+t05	en	typo	worker scirpts	worker script|list worker scripts
+t06	en	typo	buckts	buckets
+t07	en	typo	purge_cahce	purge_cache
+t08	en	typo	purge cahced content	purge cached content
+t09	en	typo	certficates	certificates
+t10	en	typo	tunnles	tunnels
+t11	en	typo	cfd_tunel	cfd_tunnel
+t12	en	typo	projetcs	projects
+t13	en	typo	memberhsips	memberships
+t14	en	typo	acounts	accounts
+t15	en	typo	custom_hostnmes	custom_hostnames
+t16	en	typo	load_balancres	load_balancers
+t17	en	typo	firewal rules	firewall rules
+t18	en	typo	rate_limts	rate_limits
+t19	en	typo	pagerues	pagerules
+t20	en	typo	namepsaces	namespaces
+t21	en	typo	databse	database
+t22	en	typo	subscritions	subscriptions
+t23	en	typo	analitycs	analytics
+t24	en	typo	billng	billing
+t25	en	typo	settngs	settings
+t26	en	typo	secrest	secrets
+t27	en	typo	queus	queues
+t28	en	typo	durable_objets	durable_objects
+t29	en	typo	hyperdrve	hyperdrive
+t30	en	typo	vectorise	vectorize
+t31	en	typo	registar	registrar
+t32	en	typo	logpsuh	logpush
+t33	en	typo	waitng_rooms	waiting_rooms
+t34	en	typo	turnstyle	turnstile
+t35	en	typo	dns.raed	dns.read
+t36	en	typo	workers-scrpts.write	workers-scripts.write
+t37	en	typo	cache.prge	cache.purge
+t38	en	typo	Workers KV Storage Raed	workers kv storage read
+t39	en	typo	DNS Wirte	dns write
+t40	en	typo	Zone Settigns Read	zone settings read
+t41	en	typo	Lsit Zones	list zones
+t42	en	typo	List DNS Recrods	list dns records
+t43	en	typo	Create DNS Recod	create dns record
+t44	en	typo	Delete DNS Reccord	delete dns record
+t45	en	typo	User Detials	user details
+t46	en	typo	Roll Tokne	roll token
+t47	pt	typo	lista zonas	list zones
+t48	pt	typo	memberships.raed	memberships.read
+t49	en	typo	email routign rules	email routing routing rules|email routing rules read|email routing rules write
+t50	en	typo	cloudflare tunel	cloudflare tunnel
+s01	en	synonym	list my domains	list zones
+s02	en	synonym	show all my sites	list zones
+s03	pt	synonym	mostra os meus domínios	list zones
+s04	pt	synonym	lista as zonas	list zones
+s05	pt	synonym	apaga o registo dns	delete dns record
+s06	en	synonym	remove a dns entry	delete dns record
+s07	en	synonym	add a dns entry	create dns record
+s08	pt	synonym	cria um registo dns	create dns record
+s09	en	synonym	change a dns record	update dns record|overwrite dns record
+s10	pt	synonym	altera o registo dns	update dns record|overwrite dns record
+s11	en	synonym	clear the cache	purge cached content|cache purge|cache.purge|purge_cache
+s12	pt	synonym	limpa a cache	purge cached content|cache purge|cache.purge|purge_cache
+s13	en	synonym	who am i	user details
+s14	pt	synonym	quem sou eu	user details
+s15	pt	synonym	lista os tokens de api	list tokens|api tokens read|account api tokens read
+s16	en	synonym	rotate the api token	roll token
+s17	pt	synonym	renova o token	roll token
+s18	en	synonym	invite a teammate	add member
+s19	pt	synonym	convida um colega para a conta	add member
+s20	en	synonym	remove a user from the account	remove member
+s21	en	synonym	list storage buckets	list buckets
+s22	pt	synonym	mostra os buckets	list buckets
+s23	en	synonym	make a new bucket	create bucket
+s24	pt	synonym	apaga o bucket	delete bucket
+s25	en	synonym	list my serverless functions	list workers|list worker scripts
+s26	pt	synonym	lista os workers	list workers|list worker scripts
+s27	en	synonym	deploy worker code	upload worker
+s28	en	synonym	remove the worker	delete worker
+s29	en	synonym	list my databases	list d1 databases
+s30	en	synonym	run sql on my database	query d1 database|raw d1 database query
+s31	pt	synonym	executa uma consulta sql na base de dados	query d1 database|raw d1 database query
+s32	pt	synonym	mostra os túneis	list cloudflare tunnels
+s33	en	synonym	list my static sites	list cloudflare pages projects
+s34	pt	synonym	lista os projetos pages	list cloudflare pages projects|pages project
+s35	en	synonym	domain info	zone details|get domain details|domain-info
+s36	pt	synonym	detalhes do domínio	zone details|get domain details
+s37	pt	synonym	histórico de faturação	get account billing history|billing history details|account billing history
+s38	en	synonym	ssl certificates for my site	list certificate packs|list ssl configurations|certificate packs
+s39	en	synonym	add a domain	create zone
+s40	pt	synonym	adiciona um domínio	create zone
+s41	en	synonym	remove the domain	delete zone
+s42	en	synonym	list kv stores	list namespaces
+s43	pt	synonym	membros da conta	list members|account members
+s44	pt	synonym	filas de mensagens	list queues|queues
+s45	pt	synonym	balanceadores de carga	list load balancers|load balancers
+s46	en	synonym	export the zone file	export dns records
+s47	pt	synonym	importa um ficheiro de zona	import dns records
+s48	pt	synonym	verifica novamente a ativação do domínio	rerun the activation check
+s49	en	synonym	show the audit trail	get account audit logs (version 2)|get account audit logs|audit logs
+s50	pt	synonym	cria uma base de dados	create d1 database
+a01	en	analogy	point www at my server	create dns record|update dns record|overwrite dns record
+a02	pt	analogy	aponta o www para o servidor	create dns record|update dns record|overwrite dns record
+a03	en	analogy	make blog point to ghost.io	create dns record|update dns record|overwrite dns record
+a04	en	analogy	nuke the cache	purge cached content|cache purge|cache.purge|purge_cache
+a05	en	analogy	flush the cdn	purge cached content|cache purge|cache.purge|purge_cache
+a06	pt	analogy	deita fora a cache	purge cached content|cache purge|cache.purge|purge_cache
+a07	en	analogy	open a pipe from my laptop to the internet	create a cloudflare tunnel
+a08	pt	analogy	expõe o meu servidor local à internet	create a cloudflare tunnel
+a09	en	analogy	give my colleague the keys	add member
+a10	en	analogy	kick bob out of the account	remove member
+a11	en	analogy	where do my emails go	list routing rules
+a12	pt	analogy	para onde vão os meus emails	list routing rules
+a13	en	analogy	forward mail from info@ to my gmail	create routing rule
+a14	en	analogy	throw away the bucket	delete bucket
+a15	en	analogy	spin up a database	create d1 database
+a16	pt	analogy	levanta uma base de dados	create d1 database
+a17	en	analogy	ship my function	upload worker|create worker
+a18	pt	analogy	põe o worker no ar	upload worker|create worker
+a19	en	analogy	swap the key for a fresh one	roll token
+a20	en	analogy	who is on my team	list members
+a21	pt	analogy	quem está na equipa	list members
+a22	pt	analogy	quanto devo à cloudflare	get unpaid invoices|get account billing history
+a23	en	analogy	the address book of my domain	list dns records
+a24	pt	analogy	a lista telefónica do meu domínio	list dns records
+a25	en	near	put my domain in a drawer for later	none
+n01	en	negative	banana	none
+n02	en	negative	pizza recipe	none
+n03	en	negative	weather in lisbon	none
+n04	pt	negative	tempo em lisboa amanhã	none
+n05	en	negative	book a flight to porto	none
+n06	pt	negative	marca uma consulta no médico	none
+n07	en	negative	play some music	none
+n08	pt	negative	toca música	none
+n09	en	negative	translate this to french	none
+n10	en	negative	hello	none
+n11	pt	negative	olá	none
+n12	en	negative	what time is it	none
+n13	pt	negative	que horas são	none
+n14	en	negative	buy running shoes	none
+n15	pt	negative	resultados do benfica	none
+n16	en	negative	best lens for portraits	none
+n17	pt	negative	receita de bacalhau à brás	none
+n18	pt	negative	manda uma sms à mãe	none
+n19	en	negative	ssh into my server	none
+n20	en	negative	git push	none
+n21	en	negative	restart the kubernetes pod	none
+n22	en	negative	docker compose up	none
+n23	pt	negative	renova o passaporte	none
+n24	en	negative	xyzzy	none
+n25	en	negative	asdfgh	none
+n26	en	negative	lorem ipsum	none
+n27	pt	negative	carro	none
+n28	en	negative	photosynthesis	none
+n29	pt	negative	gato	none
+n30	en	negative	speed up my wifi	none
+w01	en	near	rename a zone	none
+w02	pt	near	renomeia o domínio	none
+w03	en	near	undo the last cache purge	none
+w04	pt	near	desfaz a purga da cache	none
+w05	en	near	restore a deleted zone	none
+w06	pt	near	recupera o bucket apagado	none
+w07	en	near	change my cloudflare password	none
+w08	pt	near	muda a palavra-passe da conta	none
+w09	en	near	read my email inbox	none
+w10	pt	near	lê os meus emails	none
+w11	en	near	roll back dns to yesterday	none
+w12	en	near	show cpu temperature of the worker host	none
+w13	en	near	merge two zones into one	none
+w14	pt	near	junta dois buckets num só	none
+w15	en	near	print the dns records on paper	none

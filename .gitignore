@@ -1,2 +1,4 @@
 .verify/
 __pycache__/
+.worktrees/
+eval/tolerance/scratch/

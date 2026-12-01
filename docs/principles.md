@@ -35,7 +35,7 @@ Typos, synonyms, analogies, trial and error and mistakes are how people and agen
 
 Exact match, then form, then meaning, then a decision model, then a generative model. Stop at the first stage whose evidence passes its admission rule.
 
-- **Why:** most input is exact or one typo away. Running a model on it wastes time and power, and adds a way to be wrong. Each stage's threshold is measured, not chosen: form counts only at Jaro-Winkler >= 0.90 (233 real strings), meaning must beat its field by a measured noise gap.
+- **Why:** most input is exact or one typo away. Running a model on it wastes time and power, and adds a way to be wrong. Each stage's threshold is measured, not chosen: form counts only at Jaro-Winkler >= 0.93 (measured on Cloudflare's vocabulary in eval/tolerance; Memoria's 233 strings gave 0.90), meaning must beat its field by a measured noise gap.
 - **Follows:** latency stays near zero for practised users. Models run only when they add information.
 - **Rules out:** one big model call that does everything. It is slow, unmeasurable per step, and cannot be checked.
 

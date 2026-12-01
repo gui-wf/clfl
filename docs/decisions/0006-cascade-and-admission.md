@@ -6,6 +6,8 @@ Status: accepted (2026-12-01)
 
 Memoria's dispatch admission work measured where each kind of evidence stops being noise: Jaro-Winkler form evidence counts only at >= 0.90 (233 real strings); meaning evidence must beat its field by a noise gap, and auto-execution is allowed only when synonym and noise bands are disjoint (LaBSE fp16 +0.0461 passes, e5-small +0.0084 fails).
 
+Re-measured on Cloudflare's vocabulary on 2026-12-01 ([eval/tolerance/RESULTS.md](../../eval/tolerance/RESULTS.md)): the rule stands, the numbers moved. Form needs Jaro-Winkler >= 0.93, and LaBSE's bands overlap, so meaning does not auto-run there.
+
 ## Options considered
 
 - Exact, form, meaning, decision model, generative model, stopping at the first admitted stage (chosen).
