@@ -1,0 +1,29 @@
+# Written after synonyms.tsv was frozen (commit 8524f77). Same columns as eval/tolerance/queries.tsv.
+h01	en	synonym	block this ip address	create an ip access rule
+h02	pt	synonym	bloqueia este endereço ip	create an ip access rule
+h03	en	synonym	show my captcha widgets	list turnstile widgets
+h04	pt	synonym	mostra as minhas imagens	list images|list images v2
+h05	en	synonym	get rid of the message queue	delete queue
+h06	pt	synonym	cria uma fila	create queue
+h07	en	synonym	turn on dnssec	edit dnssec status
+h08	pt	synonym	valida o meu token	verify token
+h09	en	synonym	which accounts do i have	list accounts
+h10	pt	synonym	regras de firewall	list firewall rules
+h11	en	synonym	my uploaded videos	list videos
+h12	pt	synonym	recupera a base de dados apagada	undelete d1 database
+h13	en	analogy	ban the guy hammering my site	create an ip access rule
+h14	pt	analogy	põe um porteiro à frente do formulário	create a turnstile widget
+h15	en	analogy	where did my worker go wrong when it built	get workers build logs
+h16	en	analogy	let customers bring their own hostname	create custom hostname
+h17	pt	analogy	sobe uma fotografia	upload an image
+h18	en	analogy	who has a seat at the table on this account	list memberships|list members
+h19	en	analogy	the welcome mat redirect for old urls	create a page rule
+h20	pt	analogy	signature check for my domain	dnssec details|edit dnssec status
+h21	en	negative	book a table for two	none
+h22	pt	negative	quanto custa um bilhete de comboio	none
+h23	en	negative	npm install	none
+h24	pt	negative	regista o meu cão no veterinário	none
+h25	en	near	move my zone to another account	none
+h26	pt	near	apaga todas as contas	none
+h27	en	near	show the worker source on my phone	none
+h28	pt	near	renomeia o bucket	none
