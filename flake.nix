@@ -16,7 +16,8 @@
         };
         cargoLock = {
           lockFile = ./Cargo.lock;
-          outputHashes."spirivia-infer-client-0.1.0" = "sha256-1k5UbYb2E+GCxpjXUexGIDpIA+etMlRXIegdmSlXQcM=";
+          outputHashes."spirivia-infer-client-0.1.0" = "sha256-2BNzLc5OEorKR5Jz6ub3hzUu5EyunB9y9hwfM/1QKyM=";
+          outputHashes."spirivia-paths-0.1.0" = "sha256-2BNzLc5OEorKR5Jz6ub3hzUu5EyunB9y9hwfM/1QKyM=";
         };
         meta = { mainProgram = "clfl"; license = nixpkgs.lib.licenses.mit; };
       };
