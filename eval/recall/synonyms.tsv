@@ -1,0 +1,36 @@
+# EN and PT-PT words a person says -> Cloudflare's words. Frozen before holdout.tsv was written.
+# pattern (regex, whole words, case-insensitive)	canonical terms appended to the query
+domains?|sites?|websites?|dom[ií]nios?|s[ií]tios?|zonas?	zone
+registos?|entradas?|entry|entries	record
+dns	dns record
+apaga|apagar|remove|remover|remova|elimina|eliminar|throw away|deita fora|get rid of|kick	delete
+lista|listar|mostra|mostrar|show|all my|quais|which	list
+cria|criar|adiciona|adicionar|make|new|novo|nova|spin up|levanta	create
+altera|alterar|muda|mudar|change|modify|edit|edita	update
+limpa|limpar|clear|flush|nuke|esvazia	purge cache
+cache|cdn	cache purge
+point|points|pointing|aponta|apontar|alias	create dns record cname
+fun[cç][õo]es|functions?|serverless|script|scripts	worker
+deploy|ship|publica|publicar|no ar|upload	upload worker
+bases? de dados|databases?|sql|consulta|query	d1 database
+storage|armazenamento|buckets?|baldes?	r2 bucket
+kv|key.?value|chave.?valor	kv namespace
+t[uú]neis|t[uú]nel|tunnels?|pipe|expose|exp[oõ]e	cloudflare tunnel
+teammate|colleague|colega|equipa|team|users?|utilizador|pessoa|bob	account member
+convida|invite|give .* access|keys	add member
+tokens?|chaves?|keys?	api token
+rotate|roda|renova|renew|fresh	roll token
+emails?|mail|correio	email routing rule
+forward|reencaminha|go|v[aã]o	routing rule
+fatura[çc][aã]o|faturas?|invoices?|billing|devo|pagar|owe	billing history invoices
+certificados?|certificates?|ssl|tls|https	certificate packs ssl
+p[aá]ginas|static sites?|est[aá]ticos?	pages project
+filas?|queues?	queues
+balanceadores?|load balanc\w*	load balancers
+auditoria|audit|hist[oó]rico|trail|logs?	audit logs
+quem sou eu|who am i|my profile|o meu perfil	user details
+ficheiro de zona|zone file|bind	dns records export import
+importa|import	import
+exporta|export	export
+ativa[çc][aã]o|activation	activation check
+address book|lista telef[oó]nica	list dns records
