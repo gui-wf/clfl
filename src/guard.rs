@@ -1,0 +1,214 @@
+//! The Guard is deterministic and the only thing that says yes to a plan: schema, path, scope,
+//! escalation and staleness. The runner takes only a `Checked`.
+
+use crate::auth::{Grant, Scope};
+use crate::plan::Plan;
+use crate::repertoire::{Invocation, OpId, Repertoire};
+use serde::Serialize;
+use serde_json::Value;
+use std::collections::BTreeSet;
+
+pub struct Checked(Plan);
+
+impl Checked {
+	pub fn into_plan(self) -> Plan {
+		self.0
+	}
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(tag = "problem", rename_all = "snake_case")]
+pub enum Problem {
+	Schema { step: usize, pointer: String, msg: String },
+	Path { msg: String },
+	NeedsScope { scopes: BTreeSet<Scope> },
+	Escalating { scope: Scope },
+	Stale { op: OpId },
+}
+
+impl Problem {
+	pub fn text(&self) -> String {
+		match self {
+			Problem::Schema { pointer, msg, .. } => format!("{pointer}: {msg}"),
+			Problem::Path { msg } => msg.clone(),
+			Problem::NeedsScope { scopes } => format!("needs {}", scopes.iter().cloned().collect::<Vec<_>>().join(" ")),
+			Problem::Escalating { scope } => format!("{scope} grants more than itself; name it yourself to ask for it"),
+			Problem::Stale { op } => format!("operation {op} is no longer offered"),
+		}
+	}
+}
+
+pub fn required(schema: &Value) -> Vec<String> {
+	schema.get("required").and_then(Value::as_array).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default()
+}
+
+/// Validate `v` against the subset of JSON Schema that tool input schemas use: type, enum,
+/// minimum, maximum, required, properties. A property the schema does not declare is refused.
+pub fn validate(v: &Value, schema: &Value, pointer: &str, step: usize, out: &mut Vec<Problem>) {
+	let p = |msg: String| Problem::Schema { step, pointer: if pointer.is_empty() { "/".into() } else { pointer.into() }, msg };
+	if let Some(t) = schema.get("type") {
+		let types: Vec<&str> = match t {
+			Value::String(s) => vec![s.as_str()],
+			Value::Array(a) => a.iter().filter_map(Value::as_str).collect(),
+			_ => vec![],
+		};
+		let ok = types.is_empty()
+			|| types.iter().any(|t| match *t {
+				"string" => v.is_string(),
+				"integer" => v.is_i64() || v.is_u64(),
+				"number" => v.is_number(),
+				"boolean" => v.is_boolean(),
+				"object" => v.is_object(),
+				"array" => v.is_array(),
+				"null" => v.is_null(),
+				_ => true,
+			});
+		if !ok {
+			out.push(p(format!("must be {}", types.join(" or "))));
+			return;
+		}
+	}
+	if let Some(e) = schema.get("enum").and_then(Value::as_array)
+		&& !e.contains(v) {
+			out.push(p(format!("must be one of {}", e.iter().map(|x| x.to_string()).collect::<Vec<_>>().join(", "))));
+		}
+	if let (Some(min), Some(x)) = (schema.get("minimum").and_then(Value::as_f64), v.as_f64())
+		&& x < min {
+			out.push(p(format!("must be at least {min}")));
+		}
+	if let (Some(max), Some(x)) = (schema.get("maximum").and_then(Value::as_f64), v.as_f64())
+		&& x > max {
+			out.push(p(format!("must be at most {max}")));
+		}
+	if let Some(o) = v.as_object() {
+		let props = schema.get("properties").and_then(Value::as_object);
+		for r in required(schema) {
+			if !o.contains_key(&r) {
+				out.push(Problem::Schema { step, pointer: format!("{pointer}/{r}"), msg: format!("{r} is required") });
+			}
+		}
+		if let Some(props) = props {
+			for (k, x) in o {
+				match props.get(k) {
+					Some(s) => validate(x, s, &format!("{pointer}/{k}"), step, out),
+					None if schema.get("additionalProperties") != Some(&Value::Bool(true)) => {
+						out.push(Problem::Schema { step, pointer: format!("{pointer}/{k}"), msg: format!("{k} is not a field of this operation") })
+					}
+					None => {}
+				}
+			}
+		}
+	}
+}
+
+/// No dot segments, `?`, `#`, `@`, `\`, nor their percent-encoded forms, in any segment.
+pub fn safe_path(path: &str) -> Result<(), Problem> {
+	let bad = |m: &str| Err(Problem::Path { msg: format!("path {path:?} refused: {m}") });
+	if !path.starts_with('/') {
+		return bad("it must start with /");
+	}
+	for c in ['?', '#', '@', '\\'] {
+		if path.contains(c) {
+			return bad(&format!("it contains {c:?}"));
+		}
+	}
+	let lower = path.to_ascii_lowercase();
+	for enc in ["%2e", "%2f", "%3f", "%23", "%40", "%5c", "%25", "%00"] {
+		if lower.contains(enc) {
+			return bad(&format!("it contains the encoded form {enc}"));
+		}
+	}
+	if path.split('/').any(|s| s == "." || s == "..") {
+		return bad("it contains a dot segment");
+	}
+	Ok(())
+}
+
+/// Fill `{param}` segments of a lens path from the step's arguments, each value guarded.
+pub fn fill_path(template: &str, args: &Value) -> Result<String, Problem> {
+	let mut out = String::new();
+	for seg in template.split('/').skip(1) {
+		out.push('/');
+		match seg.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
+			Some(name) => {
+				let v = args.get(name).and_then(Value::as_str).ok_or_else(|| Problem::Path { msg: format!("path parameter {name} has no string value") })?;
+				if v.is_empty() || v.contains('/') {
+					return Err(Problem::Path { msg: format!("path parameter {name}={v:?} refused: empty or contains /") });
+				}
+				out.push_str(v);
+			}
+			None => out.push_str(seg),
+		}
+	}
+	safe_path(&out)?;
+	Ok(out)
+}
+
+pub fn check(p: Plan, rep: &Repertoire, grant: &Grant, escalating: &BTreeSet<Scope>) -> Result<Checked, Vec<Problem>> {
+	let mut problems = Vec::new();
+	let mut need = BTreeSet::new();
+	for (i, s) in p.steps.iter().enumerate() {
+		let Some(op) = rep.op(&s.op) else {
+			problems.push(Problem::Stale { op: s.name.clone() });
+			continue;
+		};
+		let args = s.args_json();
+		validate(&args, &op.input, "", i, &mut problems);
+		if let Invocation::Lens { path, .. } = &op.via
+			&& let Err(e) = fill_path(path, &args) {
+				problems.push(e);
+			}
+		need.extend(op.needs.iter().flatten().cloned());
+	}
+	for s in need.iter().filter(|s| escalating.contains(*s) && !grant.scopes.contains(*s)) {
+		problems.push(Problem::Escalating { scope: s.clone() });
+	}
+	let missing: BTreeSet<Scope> = need.iter().filter(|s| !grant.scopes.contains(*s) && !escalating.contains(*s)).cloned().collect();
+	if !missing.is_empty() {
+		problems.push(Problem::NeedsScope { scopes: missing });
+	}
+	if problems.is_empty() { Ok(Checked(p)) } else { Err(problems) }
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use serde_json::json;
+
+	#[test]
+	fn path_guard_table() {
+		for ok in ["/zones", "/zones/abc/dns_records", "/accounts/x/workers/scripts/my-worker"] {
+			assert!(safe_path(ok).is_ok(), "{ok}");
+		}
+		for bad in [
+			"/zones/x/../../user/tokens",
+			"/zones/./x",
+			"/zones/x%2e%2e/y",
+			"/zones/%2E%2E/user",
+			"/zones/x%2fuser",
+			"/zones?x=1",
+			"/zones#frag",
+			"/zones/a@b",
+			"/zones\\x",
+			"/zones/%252e%252e",
+			"zones",
+		] {
+			assert!(safe_path(bad).is_err(), "{bad}");
+		}
+		assert!(fill_path("/zones/{zone_id}/dns_records", &json!({"zone_id": ".."})).is_err());
+		assert!(fill_path("/zones/{zone_id}/dns_records", &json!({"zone_id": "a/b"})).is_err());
+		assert_eq!(fill_path("/zones/{zone_id}/dns_records", &json!({"zone_id": "abc"})).unwrap(), "/zones/abc/dns_records");
+	}
+
+	#[test]
+	fn schema_subset() {
+		let s = json!({"type": "object", "properties": {"zone": {"type": "string"}, "type": {"type": "string", "enum": ["A", "CNAME"]}, "ttl": {"type": "integer", "minimum": 60}}, "required": ["zone"]});
+		let mut out = Vec::new();
+		validate(&json!({"zone": "x", "type": "CNAME", "ttl": 120}), &s, "", 0, &mut out);
+		assert!(out.is_empty(), "{out:?}");
+		validate(&json!({"type": "MX", "ttl": 5, "content": "y"}), &s, "", 0, &mut out);
+		let msgs: Vec<String> = out.iter().map(Problem::text).collect();
+		assert_eq!(msgs.len(), 4, "{msgs:?}");
+		assert!(msgs.iter().any(|m| m.contains("/content")));
+	}
+}

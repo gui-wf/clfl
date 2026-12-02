@@ -1,0 +1,486 @@
+//! The input-tolerance cascade: history, exact, form, meaning, decision, generative. Each stage
+//! returns evidence; admission decides. Cheapest first, and a stage that has no engine is skipped
+//! with its reason shown.
+
+use crate::admit::{Admission, Choice, Outcome, Question, Then, form_score};
+use crate::engine::{AnyEngine, Engine, EngineGap};
+use crate::error::ClflError;
+use crate::history::{self, History};
+use crate::plan::{Arg, Plan, Provenance};
+use crate::repertoire::{Effect, Invocation, Op, OpId, Repertoire, tokens};
+use crate::store::{self, Store};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Debug, Clone)]
+pub struct Input {
+	pub words: Vec<String>,
+	pub raw: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StageId {
+	Chosen,
+	History,
+	Exact,
+	Form,
+	Generate,
+}
+
+#[derive(Debug, Clone)]
+pub struct Candidate {
+	pub op: OpId,
+	pub covered: usize,
+	pub of: usize,
+	pub notes: Vec<String>,
+	pub used: Vec<usize>,
+	pub form: bool,
+}
+
+/// Read verbs that a person leaves unsaid: "dns records" lists them.
+const IMPLIED_READ: &[&str] = &["list", "get", "show", "read", "fetch", "view", "describe"];
+const STOP: &[&str] = &["a", "an", "the", "of", "for", "to", "in", "on", "by", "and", "or", "with", "from", "at", "my", "all", "me", "please", "this", "that", "is", "are", "i", "want", "do"];
+
+/// Singular, lowercase. Plurals are the commonest near-exact form ("zones" for zone).
+pub fn norm(w: &str) -> String {
+	let w = w.to_lowercase();
+	if w.len() > 4 && w.ends_with("ies") {
+		format!("{}y", &w[..w.len() - 3])
+	} else if w.len() > 3 && w.ends_with('s') && !w.ends_with("ss") {
+		w[..w.len() - 1].to_string()
+	} else {
+		w
+	}
+}
+
+/// The words of an op a person must say: its name's tokens (a lens op: its summary), minus stop
+/// words, minus an implied read verb. Pairs of (as written, normalised).
+pub fn content_pairs(op: &Op) -> Vec<(String, String)> {
+	let src = match op.via {
+		Invocation::Tool { .. } => tokens(&op.name),
+		Invocation::Lens { .. } => tokens(&op.summary),
+	};
+	let mut seen = BTreeSet::new();
+	src.into_iter()
+		.filter(|w| !STOP.contains(&w.as_str()))
+		.filter(|w| !(op.effect == Effect::Read && IMPLIED_READ.contains(&w.as_str())))
+		.filter(|w| seen.insert(norm(w)))
+		.map(|w| {
+			let n = norm(&w);
+			(w, n)
+		})
+		.collect()
+}
+
+pub fn content_words(op: &Op) -> Vec<String> {
+	content_pairs(op).into_iter().map(|p| p.1).collect()
+}
+
+/// Rows of a read result: the value if it is an array of objects, else the first such array
+/// among its fields.
+pub fn rows(v: &Value) -> Vec<Map<String, Value>> {
+	let arr = match v {
+		Value::Array(a) => Some(a),
+		Value::Object(o) => o.values().find_map(|x| x.as_array().filter(|a| a.iter().any(Value::is_object))),
+		_ => None,
+	};
+	arr.map(|a| a.iter().filter_map(|x| x.as_object().cloned()).collect()).unwrap_or_default()
+}
+
+/// Names seen in earlier reads, by kind: the rows of `list_zones` are kind `zone`. Value typos
+/// ("skyisnt.blu") are read against these.
+#[derive(Debug, Default, Serialize, Deserialize)]
+pub struct Seen(pub BTreeMap<String, BTreeSet<String>>);
+
+pub fn kind_of(op: &Op) -> String {
+	content_words(op).join("_")
+}
+
+/// The kind a field holds: `zone`, `zone_id` and `zone_name` all hold zones.
+fn field_kind(field: &str) -> String {
+	let t: Vec<String> = tokens(field).into_iter().filter(|w| w != "id" && w != "name").map(|w| norm(&w)).collect();
+	t.join("_")
+}
+
+impl Seen {
+	pub fn load(st: &Store) -> Seen {
+		store::read_json(&st.cache_file("seen")).unwrap_or_default()
+	}
+	pub fn remember(&mut self, st: &Store, op: &Op, value: &Value) -> Result<(), ClflError> {
+		let kind = kind_of(op);
+		if kind.is_empty() {
+			return Ok(());
+		}
+		let names: Vec<String> = rows(value).iter().filter_map(|r| r.get("name").or_else(|| r.get("id")).and_then(Value::as_str).map(String::from)).collect();
+		if names.is_empty() {
+			return Ok(());
+		}
+		self.0.entry(kind).or_default().extend(names);
+		store::write_json(&st.cache_file("seen"), self)
+	}
+	fn for_field(&self, field: &str) -> Option<&BTreeSet<String>> {
+		let k = field_kind(field);
+		if k.is_empty() { None } else { self.0.get(&k) }
+	}
+}
+
+pub struct Context<'a> {
+	pub input: &'a Input,
+	pub rep: &'a Repertoire,
+	pub history: &'a History,
+	pub engine: &'a AnyEngine,
+	pub seen: &'a Seen,
+	/// An operation the user already chose (an answered question).
+	pub chosen: Option<OpId>,
+	/// Keys the user already said how to read (`znoe` is `zone`).
+	pub renames: BTreeMap<String, String>,
+}
+
+type Split = (Vec<(usize, String)>, Vec<(String, String)>);
+
+fn split(words: &[String]) -> Split {
+	let mut free = Vec::new();
+	let mut kv = Vec::new();
+	for (i, w) in words.iter().enumerate() {
+		match w.split_once('=') {
+			Some((k, v)) if !k.is_empty() => kv.push((k.to_string(), v.to_string())),
+			_ => free.push((i, w.clone())),
+		}
+	}
+	(free, kv)
+}
+
+/// Exact and form evidence for one op: which of its words the user said, and how.
+fn lexical(op: &Op, free: &[(usize, String)]) -> Candidate {
+	let pairs = content_pairs(op);
+	let mut used: Vec<usize> = Vec::new();
+	let mut notes = Vec::new();
+	let mut covered = 0;
+	let mut form = false;
+	for (orig, n) in &pairs {
+		let best = free
+			.iter()
+			.filter(|(i, _)| !used.contains(i))
+			.filter_map(|(i, w)| {
+				let wn = norm(w);
+				if wn == *n { Some((1.0, *i, w)) } else { form_score(&wn, n).map(|s| (s, *i, w)) }
+			})
+			.max_by(|a, b| a.0.total_cmp(&b.0));
+		if let Some((s, i, w)) = best {
+			covered += 1;
+			used.push(i);
+			if s < 1.0 {
+				form = true;
+				notes.push(format!("\"{w}\" read as {orig} (form {s:.2})"));
+			}
+		}
+	}
+	Candidate { op: op.id.clone(), covered, of: pairs.len(), notes, used, form }
+}
+
+fn new_question(said: &[String], text: String, choices: Vec<(String, Then)>, notes: Vec<String>) -> Question {
+	Question {
+		id: format!("q{}", store::random_hex(2)),
+		said: said.to_vec(),
+		text,
+		choices: choices.into_iter().enumerate().map(|(i, (t, then))| Choice { n: i + 1, text: t, then }).collect(),
+		notes,
+	}
+}
+
+fn cosine(a: &[f32], b: &[f32]) -> f32 {
+	let (mut d, mut na, mut nb) = (0.0, 0.0, 0.0);
+	for (x, y) in a.iter().zip(b) {
+		d += x * y;
+		na += x * x;
+		nb += y * y;
+	}
+	if na == 0.0 || nb == 0.0 { 0.0 } else { d / (na.sqrt() * nb.sqrt()) }
+}
+
+/// Stage 3: a shortlist by meaning. It never admits on its own (eval/tolerance: bands overlap).
+async fn meaning(cx: &Context<'_>) -> Result<Vec<OpId>, EngineGap> {
+	let texts: Vec<String> = std::iter::once(cx.input.raw.clone()).chain(cx.rep.ops.iter().map(|o| format!("{}: {}", o.name, o.summary))).collect();
+	let v = cx.engine.embed(&texts).await?;
+	if v.len() != texts.len() {
+		return Err(EngineGap::Failed("embed returned the wrong count".into()));
+	}
+	let mut s: Vec<(f32, &Op)> = cx.rep.ops.iter().zip(&v[1..]).map(|(o, e)| (cosine(&v[0], e), o)).collect();
+	s.sort_by(|a, b| b.0.total_cmp(&a.0));
+	Ok(s.into_iter().take(5).map(|x| x.1.id.clone()).collect())
+}
+
+fn coerce(v: &str, schema: Option<&Value>) -> Value {
+	match schema.and_then(|s| s.get("type")).and_then(Value::as_str) {
+		Some("integer") => v.parse::<i64>().map(Value::from).unwrap_or_else(|_| Value::String(v.into())),
+		Some("number") => v.parse::<f64>().ok().and_then(serde_json::Number::from_f64).map(Value::Number).unwrap_or_else(|| Value::String(v.into())),
+		Some("boolean") => match v.to_lowercase().as_str() {
+			"true" | "yes" | "on" | "sim" => Value::Bool(true),
+			"false" | "no" | "off" | "nao" => Value::Bool(false),
+			_ => Value::String(v.into()),
+		},
+		Some("object") | Some("array") => serde_json::from_str(v).unwrap_or_else(|_| Value::String(v.into())),
+		_ => Value::String(v.into()),
+	}
+}
+
+/// A value typed for `field`, read against names seen for its kind.
+fn read_value(field: &str, v: &str, seen: &Seen, notes: &mut Vec<String>) -> (String, Provenance) {
+	if let Some(known) = seen.for_field(field)
+		&& !known.contains(v) {
+			let best = known.iter().filter_map(|k| form_score(v, k).map(|s| (s, k))).max_by(|a, b| a.0.total_cmp(&b.0));
+			if let Some((s, k)) = best {
+				notes.push(format!("\"{v}\" read as {k} (form {s:.2})"));
+				return (k.clone(), Provenance::Form { said: v.into(), score: (s * 1000.0).round() / 1000.0 });
+			}
+		}
+	(v.into(), Provenance::Typed)
+}
+
+pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, ClflError> {
+	let said = cx.input.raw.clone();
+	let (free, kv) = split(&cx.input.words);
+	let phrase = history::phrase(&cx.input.words);
+	let mut notes: Vec<String> = Vec::new();
+
+	// stages 0 to 2: an op the user chose, then history, then exact and form words
+	let (stage, cand) = if let Some(id) = &cx.chosen {
+		let op = cx.rep.op(id).ok_or_else(|| ClflError::usage(format!("{id} is no longer offered")))?;
+		(StageId::Chosen, Candidate { op: id.clone(), ..lexical(op, &free) })
+	} else if let Some(hit) = cx.history.alias(&phrase, cx.rep) {
+		let op = cx.rep.op(&hit.op).expect("alias checks the op exists");
+		let mut c = lexical(op, &free);
+		c.notes = vec![format!("\"{phrase}\" is how you named {} before", op.name)];
+		c.used = free.iter().map(|f| f.0).collect();
+		(StageId::History, c)
+	} else {
+		let mut all: Vec<Candidate> = cx.rep.ops.iter().map(|o| lexical(o, &free)).collect();
+		all.sort_by(|a, b| b.covered.cmp(&a.covered).then(a.of.cmp(&b.of)));
+		let full: Vec<&Candidate> = all.iter().filter(|c| c.of > 0 && c.covered == c.of).collect();
+		if full.is_empty() {
+			// stage 3 and 4: meaning builds a shortlist, the decision model would re-rank it.
+			// Neither admits anything here, so the answer is near, with the reason shown.
+			let mut near: Vec<OpId> = all.iter().filter(|c| c.covered > 0).take(3).map(|c| c.op.clone()).collect();
+			match meaning(&cx).await {
+				Ok(short) => {
+					notes.push(format!("meaning ({}) proposes a shortlist only; it never runs anything on its own", cx.engine.name()));
+					for s in short {
+						if !near.contains(&s) {
+							near.push(s);
+						}
+					}
+					let names: Vec<String> = near.iter().filter_map(|n| cx.rep.op(n)).map(|o| o.name.clone()).collect();
+					match cx.engine.decide(&said, &names).await {
+						Ok(_) => notes.push("decision model scores are not wired to admission yet".into()),
+						Err(g) => notes.push(g.note("a decision model")),
+					}
+				}
+				Err(g) => notes.push(g.note("meaning")),
+			}
+			if near.is_empty() {
+				let mut by: Vec<(f64, &Op)> = cx
+					.rep
+					.ops
+					.iter()
+					.map(|o| {
+						let s = free.iter().flat_map(|(_, w)| content_words(o).into_iter().map(move |c| strsim::jaro_winkler(&norm(w), &c))).fold(0.0, f64::max);
+						(s, o)
+					})
+					.collect();
+				by.sort_by(|a, b| b.0.total_cmp(&a.0));
+				near = by.into_iter().take(3).map(|x| x.1.id.clone()).collect();
+			}
+			return Ok(Outcome::Near { said, near, notes });
+		}
+		let best = full[0];
+		let ties: Vec<&&Candidate> = full.iter().filter(|c| c.covered == best.covered && c.of == best.of).collect();
+		if ties.len() > 1 {
+			let mut choices: Vec<(String, Then)> = ties.iter().filter_map(|c| cx.rep.op(&c.op)).map(|o| (format!("{}  ({})", o.name, o.summary), Then::Op(o.id.clone()))).collect();
+			choices.push(("something else (say it in other words)".into(), Then::Other));
+			return Ok(Outcome::Ask(new_question(&cx.input.words, "two readings are close:".into(), choices, vec![])));
+		}
+		(if best.form { StageId::Form } else { StageId::Exact }, best.clone())
+	};
+	let op = cx.rep.op(&cand.op).expect("candidate from the repertoire");
+	notes.extend(cand.notes.clone());
+
+	// arguments: key=value first, then the words left over
+	let props: Map<String, Value> = op.input.get("properties").and_then(Value::as_object).cloned().unwrap_or_default();
+	let required = crate::guard::required(&op.input);
+	let mut args: BTreeMap<String, Arg> = BTreeMap::new();
+	for (k, v) in &kv {
+		let key = if let Some(to) = cx.renames.get(k) {
+			Some(to.clone())
+		} else if props.contains_key(k) {
+			Some(k.clone())
+		} else {
+			let best = props.keys().filter_map(|p| form_score(k, p).map(|s| (s, p))).max_by(|a, b| a.0.total_cmp(&b.0));
+			if let Some((s, p)) = best {
+				notes.push(format!("\"{k}=\" read as {p}= (form {s:.2})"));
+			}
+			best.map(|b| b.1.clone())
+		};
+		let Some(key) = key else {
+			let mut near: Vec<(f64, &String)> = props.keys().map(|p| (strsim::jaro_winkler(&k.to_lowercase(), p), p)).collect();
+			near.sort_by(|a, b| b.0.total_cmp(&a.0));
+			let mut choices: Vec<(String, Then)> = near.iter().take(3).map(|(s, p)| (format!("read {k}= as {p}= (form {s:.2}, below the {} bar)", admit.form_jw), Then::Key { from: k.clone(), to: (*p).clone() })).collect();
+			choices.push(("something else (say it in other words)".into(), Then::Other));
+			return Ok(Outcome::Ask(new_question(&cx.input.words, format!("{} has no field \"{k}\"; did you mean:", op.name), choices, notes)));
+		};
+		let (val, from) = read_value(&key, v, cx.seen, &mut notes);
+		args.insert(key.clone(), Arg { value: coerce(&val, props.get(&key)), from });
+	}
+	let mut left: Vec<String> = free
+		.iter()
+		.filter(|(i, _)| !cand.used.contains(i))
+		.map(|(_, w)| w.clone())
+		.filter(|w| !STOP.contains(&w.to_lowercase().as_str()) && !(op.effect == Effect::Read && IMPLIED_READ.contains(&w.to_lowercase().as_str())))
+		.collect();
+	if cand.used.len() == free.len() && stage == StageId::History {
+		left.clear();
+	}
+	for p in &required {
+		if args.contains_key(p) {
+			continue;
+		}
+		if let Some(known) = cx.seen.for_field(p) {
+			let best = left.iter().enumerate().filter_map(|(i, w)| known.iter().filter_map(|k| form_score(w, k).map(|s| (s, i, k))).max_by(|a, b| a.0.total_cmp(&b.0))).max_by(|a, b| a.0.total_cmp(&b.0));
+			if let Some((s, i, k)) = best {
+				let w = left.remove(i);
+				let from = if s < 1.0 {
+					notes.push(format!("\"{w}\" read as {k} (form {s:.2})"));
+					Provenance::Form { said: w, score: (s * 1000.0).round() / 1000.0 }
+				} else {
+					Provenance::Typed
+				};
+				args.insert(p.clone(), Arg { value: Value::String(k.clone()), from });
+			}
+		}
+	}
+	let missing_str: Vec<&String> = required.iter().filter(|p| !args.contains_key(*p) && props.get(*p).and_then(|s| s.get("type")).and_then(Value::as_str).unwrap_or("string") == "string").collect();
+	if missing_str.len() == 1 && left.len() == 1 {
+		let w = left.remove(0);
+		args.insert(missing_str[0].clone(), Arg { value: Value::String(w), from: Provenance::Typed });
+	}
+	if !left.is_empty() {
+		notes.push(format!("did not use: {}", left.join(" ")));
+	}
+	let mut missing: Vec<String> = required.iter().filter(|p| !args.contains_key(*p)).cloned().collect();
+	// stage 5: a generative model may fill what the words did not say; the plan is then shown, not run
+	let mut stage = stage;
+	if !missing.is_empty() {
+		match cx.engine.generate(&said, &op.input).await {
+			Ok((v, model)) => {
+				for m in missing.clone() {
+					if let Some(x) = v.get(&m) {
+						args.insert(m.clone(), Arg { value: x.clone(), from: Provenance::Model { engine: cx.engine.name(), model: model.clone(), p: 0.0 } });
+						notes.push(format!("{m} filled by {model} (unscored: the engine returns no probability)"));
+					}
+				}
+				stage = StageId::Generate;
+				missing.retain(|m| !args.contains_key(m));
+			}
+			Err(g) => notes.push(g.note("filling arguments with a model")),
+		}
+	}
+	if !missing.is_empty() {
+		let mut q = new_question(
+			&cx.input.words,
+			format!("{} needs {}; say it as {}=<value>", op.name, missing.join(", "), missing[0]),
+			vec![("something else (say it in other words)".into(), Then::Other)],
+			notes,
+		);
+		q.notes.push(format!("next: clfl {} {}=<value>", cx.input.words.join(" "), missing[0]));
+		return Ok(Outcome::Ask(q));
+	}
+	let plan = Plan::one(&said, op, args, cx.rep, notes);
+	Ok(admit.decide(stage, plan))
+}
+
+impl Admission {
+	/// Reads run at once only when exact, form, history or the user's own choice found them and no
+	/// model filled an argument. Everything else is a plan that waits for an act.
+	pub fn decide(&self, stage: StageId, plan: Plan) -> Outcome {
+		let lexical = matches!(stage, StageId::Chosen | StageId::History | StageId::Exact | StageId::Form);
+		if !plan.writes() && lexical && !plan.by_model() { Outcome::RunRead(plan) } else { Outcome::Propose(plan) }
+	}
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	use serde_json::json;
+
+	fn rep() -> Repertoire {
+		let t = |name: &str, props: Value, req: Value, read: bool| {
+			json!({"name": name, "description": name, "inputSchema": {"type": "object", "properties": props, "required": req}, "annotations": {"readOnlyHint": read}})
+		};
+		let tools = [
+			t("list_zones", json!({}), json!([]), true),
+			t("list_dns_records", json!({"zone": {"type": "string"}}), json!(["zone"]), true),
+			t("update_dns_record", json!({"zone": {"type": "string"}, "name": {"type": "string"}, "type": {"type": "string"}, "content": {"type": "string"}}), json!(["zone", "name", "type", "content"]), false),
+			t("purge_cache", json!({"zone": {"type": "string"}}), json!(["zone"]), false),
+		];
+		let ops = tools
+			.iter()
+			.map(|t| Op {
+				id: format!("tool:{}", t["name"].as_str().unwrap()),
+				name: t["name"].as_str().unwrap().into(),
+				summary: String::new(),
+				words: tokens(t["name"].as_str().unwrap()),
+				input: t["inputSchema"].clone(),
+				effect: crate::repertoire::effect_of_tool(t),
+				needs: None,
+				via: Invocation::Tool { name: t["name"].as_str().unwrap().into() },
+			})
+			.collect();
+		Repertoire { server: "x".into(), fingerprint: crate::repertoire::Fingerprint("f".into()), ops, scopes_supported: BTreeSet::new(), changed: None }
+	}
+
+	fn run(s: &str, seen: &Seen) -> Outcome {
+		let words: Vec<String> = s.split_whitespace().map(String::from).collect();
+		let input = Input { raw: s.into(), words };
+		let r = rep();
+		let h = History { path: std::path::PathBuf::from("/nonexistent"), entries: vec![] };
+		let e = AnyEngine::None;
+		let cx = Context { input: &input, rep: &r, history: &h, engine: &e, seen, chosen: None, renames: BTreeMap::new() };
+		tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(resolve(cx, &Admission::default())).unwrap()
+	}
+
+	fn zones() -> Seen {
+		Seen(BTreeMap::from([("zone".into(), BTreeSet::from(["skyisnt.blue".into(), "abicoca.pt".into()]))]))
+	}
+
+	#[test]
+	fn reads_writes_near_and_typos() {
+		let s = zones();
+		assert!(matches!(run("list my zones", &s), Outcome::RunRead(p) if p.steps[0].name == "list_zones"));
+		match run("dns recrods skyisnt.blu", &s) {
+			Outcome::RunRead(p) => {
+				assert_eq!(p.steps[0].name, "list_dns_records");
+				assert_eq!(p.steps[0].args["zone"].value, json!("skyisnt.blue"));
+				assert!(p.notes.iter().any(|n| n.starts_with("\"recrods\" read as records")), "{:?}", p.notes);
+				assert!(p.notes.iter().any(|n| n.starts_with("\"skyisnt.blu\" read as skyisnt.blue")), "{:?}", p.notes);
+			}
+			o => panic!("{o:?}"),
+		}
+		assert!(matches!(run("purge cache abicoca.pt", &s), Outcome::Propose(p) if p.steps[0].name == "purge_cache"));
+		assert!(matches!(run("update dns record zone=abicoca.pt name=www type=A content=1.2.3.4", &s), Outcome::Propose(p) if p.steps[0].name == "update_dns_record"));
+		match run("point lifeq-demo at lifeq.pages.dev", &s) {
+			Outcome::Near { notes, .. } => assert!(notes.contains(&"did not try meaning (no engine)".to_string())),
+			o => panic!("{o:?}"),
+		}
+		assert!(matches!(run("show dns entries abicoca.pt", &s), Outcome::Near { .. }));
+		assert!(matches!(run("dns records", &s), Outcome::Ask(q) if q.text.contains("needs zone")));
+	}
+
+	#[test]
+	fn key_below_the_bar_is_a_question_not_a_guess() {
+		match run("dns records znoe=abicoca.pt", &zones()) {
+			Outcome::Ask(q) => assert_eq!(q.choices[0].then, Then::Key { from: "znoe".into(), to: "zone".into() }),
+			o => panic!("{o:?}"),
+		}
+	}
+}
