@@ -13,4 +13,5 @@ if [ ! -x "$S/venv/bin/python" ]; then
   "$S/venv/bin/pip" uninstall -y torchvision
 fi
 export HF_HOME="$S/hf" OMP_NUM_THREADS=4
+if [ "${1:-}" = "k" ]; then shift; exec "$S/venv/bin/python" -I "$HERE/run_k.py" "$@"; fi
 exec "$S/venv/bin/python" -I "$HERE/run.py" "$@"
