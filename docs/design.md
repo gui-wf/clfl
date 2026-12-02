@@ -1,6 +1,6 @@
 # clfl design
 
-Status: draft (designed, not built)
+Status: active (deterministic core built 2026-12-02; differences in design/deviations.md)
 Created: 2026-12-01
 Updated: 2026-12-01
 
@@ -8,7 +8,7 @@ Updated: 2026-12-01
 
 clfl is a CLI that turns loose intent into checked plans over an MCP server with OAuth. Cloudflare's API MCP server (`https://mcp.cloudflare.com`) is the default. The design grows from [principles.md](principles.md). The decisions behind each part are in [decisions/](decisions/README.md). The design trail (seven sketches from two earlier arenas) is in [design/history/](design/history/README.md).
 
-Nothing here is built. Every signature below has a `todo!()` body.
+The signatures below were the contract for the build; where the code differs, design/deviations.md says how and why.
 
 Tags: **[V]** verified by a live probe on 1 Dec 2026. **[M]** measured earlier and recorded in Memoria. **[U]** unverified; [open.md](open.md) names the next step for each.
 
