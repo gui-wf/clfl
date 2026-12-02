@@ -14,7 +14,10 @@
           src = ./.;
           filter = p: _: !(nixpkgs.lib.hasInfix "/.verify" p || nixpkgs.lib.hasInfix "/target" p || nixpkgs.lib.hasInfix "/eval/" p);
         };
-        cargoLock = { lockFile = ./Cargo.lock; allowBuiltinFetchGit = true; };
+        cargoLock = {
+          lockFile = ./Cargo.lock;
+          outputHashes."spirivia-infer-client-0.1.0" = "sha256-1k5UbYb2E+GCxpjXUexGIDpIA+etMlRXIegdmSlXQcM=";
+        };
         meta = { mainProgram = "clfl"; license = nixpkgs.lib.licenses.mit; };
       };
     in {
