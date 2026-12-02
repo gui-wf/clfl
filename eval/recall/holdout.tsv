@@ -18,7 +18,7 @@ h16	en	analogy	let customers bring their own hostname	create custom hostname
 h17	pt	analogy	sobe uma fotografia	upload an image
 h18	en	analogy	who has a seat at the table on this account	list memberships|list members
 h19	en	analogy	the welcome mat redirect for old urls	create a page rule
-h20	pt	analogy	signature check for my domain	dnssec details|edit dnssec status
+h20	en	analogy	signature check for my domain	dnssec details|edit dnssec status
 h21	en	negative	book a table for two	none
 h22	pt	negative	quanto custa um bilhete de comboio	none
 h23	en	negative	npm install	none
