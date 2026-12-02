@@ -7,7 +7,7 @@ description: Drive the clfl CLI (AI-native Cloudflare MCP client) as a person at
 
 clfl is a single CLI (`clfl <intent words>`, see `docs/design.md` 1.1 and 1.3). A user touches it two ways: a person in a terminal (prompts like `run it? [y/N]`) and an agent with stdout on a pipe (one JSON document per reply, exit codes 0, 2, 3, 4, 5, 10, 11). Both are driven here. There is no long-lived clfl process: "launch" starts a fake server and a private HOME/XDG tree, and every drive step runs clfl fresh.
 
-The target is whatever `CLFL_BIN` names (a command line). Until the Rust binary exists, a stand-in proves the harness: `CLFL_BIN=$S/helpers/standin/clfl`. Every claim the stand-in proved must be re-proved on the real binary (see "Unverified on the real binary" below).
+The target is whatever `CLFL_BIN` names (a command line). The Rust binary: `CLFL_BIN=$(nix build ~/projects/clfl --no-link --print-out-paths)/bin/clfl`. The stand-in (`helpers/standin/clfl`) still proves the harness itself. `tests/journeys.sh` drives every recipe below and asserts it.
 
 All helpers are in `$S/helpers/`, where `S=~/projects/clfl/.claude/skills/verify-clfl`. They carry their own dependencies (nix-shell shebangs). Run them from bash.
 
@@ -76,21 +76,21 @@ $S/helpers/cleanup.sh <run-id>
 
 Kills the run's fake server process group, copies server logs into evidence, runs the token canary, deletes `/tmp/clfl-verify-<run-id>`, and lists the evidence it kept. Run it after every failed attempt too.
 
-## Unverified on the real binary
+## Status on the real binary
 
-The stand-in proved the harness, not clfl. Each item below holds only for the stand-in until a run with `CLFL_BIN` pointing at the real binary passes it again:
+The stand-in proved the harness; the Rust binary was driven through the same recipes on 2 Dec 2026 with `tests/journeys.sh` (47 of 48 checks pass; evidence `.verify/evidence/final-1015-{a,b,c}/`, and the same run in the sandbox as `nix flake check`'s `journeys`). Per item of the former unverified list:
 
-1. `clfl server <url>` stores the server and later commands use it.
-2. Browser login through `$BROWSER` with a loopback listener on 127.0.0.1, DCR, PKCE S256, `resource`, `state` and `iss` checks.
-3. Headless two-step: a `consent` JSON reply with `url` and `pending`, exit 3, then `clfl login finish=<url>`.
-4. `whoami json` reports scopes and expiry without a token; `tools json` lists the server's tools after discovery.
-5. Reads at stage 1 and 2 run at once, echoing each form correction ("recrods" read as record).
-6. Writes become plans (exit 11); `dry`, `--dry-run`, `dryrun` send no `tools/call`.
-7. `run <plan> yes` makes exactly one `tools/call`; a `missingScope` refusal becomes a consent for granted plus needed (exit 3, pipe) or a one-key browser grant then the retry (terminal).
-8. After a repertoire mutation, a renamed tool is still found, a removed one becomes a near answer, and a plan saved against the old schema fails with the diff instead of running.
-9. Refresh under a file lock, old refresh token revoked after rotation, `logout` revokes both tokens. Driven by the fake but not yet by the stand-in proof run.
-10. Live: `clfl whoami` and `clfl tools` against mcp.cloudflare.com with a login made in Guilherme's browser (the stand-in borrowed the job token instead).
-11. SSE replies: the fake sends `tools/call` as SSE when accepted; the stand-in parsed it, the real binary must too.
+1. Passes: `clfl server <url>` is stored and used (`00-server`, every later step).
+2. Passes: browser login via `$BROWSER`, 127.0.0.1 listener, DCR, PKCE S256, `resource`, state and iss (`01-login`, `browser.log`, `04b-state` forged state refused).
+3. Passes: headless consent, exit 3, then `login finish=` (`03-headless`, `04-finish`); deny keeps the old login (`04d-deny`, `04e-whoami`).
+4. Passes: `whoami json`, `tools json` (`02-whoami`, `40-tools`, doctor files).
+5. Passes: stage 1 and 2 reads run at once with corrections echoed (`10-zones`, `30-typo`). The key typo `znoe=` is a question, not a read: Jaro-Winkler 0.925 is below the measured 0.9315, so `tol-key-typo` fails as written; answering the question reads it (`31-key`, `31-key-answer`).
+6. Passes: writes are plans, exit 11; every dry spelling sends no `tools/call` (`11-dry*`, `13-prompt`).
+7. Passes: one `tools/call` per run, missingScope to consent for granted plus needed on a pipe, one key in a terminal (`21-run`, `22-finish`, `23-run`, `24-purge`).
+8. Passes: rename found, removal near, stale plan refused with the diff, renamed scope named (`42-read` to `47-run`, run c).
+9. Passes: two processes after expiry refresh once, old refresh token revoked, logout revokes both (run b `05-race.server.jsonl`, `06-logout`).
+10. Not verified: no live login made in Guilherme's browser exists, and the job token was rejected (`doctor.py live`, SKIP). Needs his click: `clfl login` against the default server.
+11. Passes: tool calls answered as SSE are parsed (every `tools/call` step; the client accepts `text/event-stream`, the fake then replies SSE).
 
 ## Maintenance
 

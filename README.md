@@ -12,7 +12,7 @@ I read this as: set DNS record lifeq-demo.skyisnt.blue to CNAME lifeq.pages.dev
 run it? [y/N]
 ```
 
-**Status: designed, not built.** This repo holds the design. There is no code yet.
+**Status: the deterministic core is built** (Rust, `nix build`, `nix run . -- list my zones`). Discovery, OAuth, plans, the guard, refusal to one-click scope add, and exact and form matching work against the verify-clfl fake server. The Cloudflare lens has not been run against the live server yet, and the meaning and decision stages only propose (the shared engine has no `decide` op yet). What differs from the design is in [docs/design/deviations.md](docs/design/deviations.md).
 
 ## Why
 

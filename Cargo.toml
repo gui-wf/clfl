@@ -1,0 +1,27 @@
+[workspace]
+members = ["."]
+resolver = "3"
+
+[package]
+name = "clfl"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+authors = ["Guilherme Fontes"]
+description = "Say what you want done on an MCP server with OAuth (Cloudflare by default); clfl shows the call and runs it once you agree."
+
+[dependencies]
+tokio = { version = "1", features = ["rt", "macros", "net", "io-util", "time", "sync"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+base64 = "0.22"
+getrandom = "0.3"
+url = "2"
+strsim = "0.11"
+regex = "1"
+spirivia-infer-client = { git = "https://github.com/gui-wf/gpud", rev = "c9583b5" }
+
+[profile.release]
+lto = "thin"

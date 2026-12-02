@@ -1,0 +1,669 @@
+//! clfl: say what you want done; clfl shows the call and does it once you agree.
+//! Parse words, dispatch, render, exit code. The pipeline lives in the modules.
+// ClflError carries its next command and extra fields; it is the cold path, so its size is fine.
+#![allow(clippy::result_large_err)]
+
+mod admit;
+mod auth;
+mod engine;
+mod error;
+mod guard;
+mod history;
+mod lens;
+mod mcp;
+mod plan;
+mod render;
+mod repertoire;
+mod resolve;
+mod runner;
+mod store;
+mod words;
+
+use admit::{Admission, Outcome, Question, Then};
+use auth::{Consent, Ensured, Scope};
+use engine::AnyEngine;
+use error::{ClflError, Code};
+use guard::Problem;
+use history::{History, Last};
+use lens::Lens;
+use mcp::{McpClient, mcp_err};
+use plan::{Arg, Plan, PlanState, Provenance};
+use render::{Reply, pyjson, say};
+use repertoire::{Change, Effect, Invocation, Repertoire};
+use resolve::{Context, Input, Seen};
+use runner::Observation;
+use serde_json::{Value, json};
+use std::collections::{BTreeMap, BTreeSet};
+use store::Store;
+use words::{Command, Opts};
+
+struct App {
+	st: Store,
+	o: Opts,
+	json: bool,
+	lens: Option<Lens>,
+	engine: AnyEngine,
+	changed: Option<Change>,
+}
+
+fn main() {
+	let argv: Vec<String> = std::env::args().skip(1).collect();
+	let (cmd, o) = words::parse(&argv);
+	let json = o.json || !render::stdout_tty();
+	let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("runtime");
+	let reply = rt.block_on(async {
+		let st = match Store::open() {
+			Ok(s) => s,
+			Err(e) => return Reply::new(e.code, e.json(), e.human()),
+		};
+		let lens = lens::find(&st.server(), &st.config);
+		let engine = AnyEngine::detect(o.engine_off);
+		let mut app = App { st, o, json, lens, engine, changed: None };
+		let mut r = match app.dispatch(cmd).await {
+			Ok(r) => r,
+			Err(e) => Reply::new(e.code, e.json(), e.human()),
+		};
+		if let (Some(c), Some(obj)) = (&app.changed, r.json.as_object_mut()) {
+			obj.insert("repertoire_changed".into(), serde_json::to_value(c).expect("json"));
+		}
+		if !app.o.notes.is_empty()
+			&& let Some(obj) = r.json.as_object_mut() {
+				obj.insert("option_notes".into(), json!(app.o.notes));
+			}
+		r
+	});
+	render::emit(&reply, json);
+	std::process::exit(reply.code as i32);
+}
+
+fn scopes_line(s: &BTreeSet<Scope>) -> String {
+	if s.is_empty() { "(none)".into() } else { s.iter().cloned().collect::<Vec<_>>().join(" ") }
+}
+
+/// What `answer` and `no` re-run an intent with.
+#[derive(Default)]
+struct Steer {
+	chosen: Option<String>,
+	renames: BTreeMap<String, String>,
+}
+
+enum Consented {
+	Retry,
+	Stop(Reply),
+}
+
+impl App {
+	async fn dispatch(&mut self, cmd: Command) -> Result<Reply, ClflError> {
+		match cmd {
+			Command::Empty => Err(ClflError::usage("say what you want done, for example: clfl list my zones").next("clfl list my zones")),
+			Command::Server(None) => Ok(Reply::new(Code::Done, json!({"kind": "server", "url": self.st.server()}), format!("server: {}", self.st.server()))),
+			Command::Server(Some(u)) => self.server(&u),
+			Command::Login { scopes, finish } => self.login(scopes, finish).await,
+			Command::Logout => self.logout().await,
+			Command::Whoami => self.whoami().await,
+			Command::Tools => self.tools().await,
+			Command::Run { plan } => self.run_saved(&plan).await,
+			Command::Show { plan } => self.show(&plan),
+			Command::Answer { question, n } => self.answer(&question, n).await,
+			Command::No { words } => self.no(words).await,
+			Command::Method { method, path, rest } => self.method(&method, &path, rest).await,
+			Command::Intent { words } => self.intent(words, Steer::default()).await,
+		}
+	}
+
+	fn server(&mut self, u: &str) -> Result<Reply, ClflError> {
+		let p = url::Url::parse(u).map_err(|e| ClflError::usage(format!("not a URL: {u} ({e})")).next("clfl server https://mcp.cloudflare.com/mcp"))?;
+		if !matches!(p.scheme(), "https" | "http") {
+			return Err(ClflError::usage(format!("{u}: only http and https servers")));
+		}
+		if p.scheme() == "http" && !matches!(p.host_str(), Some("127.0.0.1") | Some("localhost") | Some("[::1]")) {
+			return Err(ClflError::usage(format!("{u}: plain http is allowed only for 127.0.0.1")));
+		}
+		self.st.set_server(u)?;
+		Ok(Reply::new(Code::Done, json!({"kind": "server", "url": u}), format!("server: {u}")))
+	}
+
+	async fn login(&mut self, scopes: Vec<String>, finish: Option<String>) -> Result<Reply, ClflError> {
+		let mut notes = Vec::new();
+		let json = self.json;
+		let sayf = move |l: &str| say(json, l);
+		if let Some(f) = finish {
+			return match auth::ensure(&BTreeSet::new(), Consent::Finish { redirect: f }, &self.st, &sayf, &mut notes).await? {
+				Ensured::Granted(g, plan) => Ok(login_reply(&g, plan, notes)),
+				Ensured::Pending { .. } => unreachable!("finish never returns pending"),
+			};
+		}
+		let needed: BTreeSet<Scope> = scopes.into_iter().collect();
+		let headless = self.o.headless || !auth::can_open_browser();
+		let how = if headless { Consent::Pending { plan: None } } else { Consent::Browser };
+		match auth::ensure(&needed, how, &self.st, &sayf, &mut notes).await? {
+			Ensured::Granted(g, plan) => Ok(login_reply(&g, plan, notes)),
+			Ensured::Pending { url, pending, asking } => Ok(Reply::new(
+				Code::NeedsConsent,
+				json!({"kind": "consent", "url": url, "pending": pending, "scopes": asking, "notes": notes, "next": "open url, then: clfl login finish=<redirect url>"}),
+				format!("open this in a browser and approve:\n  {url}\nthen paste the address you land on:\n  clfl login finish=<that address>"),
+			)),
+		}
+	}
+
+	async fn logout(&mut self) -> Result<Reply, ClflError> {
+		if auth::current(&self.st)?.is_none() {
+			return Ok(Reply::new(Code::Done, json!({"kind": "logout", "revoked": 0}), "not logged in; nothing to revoke"));
+		}
+		let n = auth::revoke_all(&self.st).await?;
+		Ok(Reply::new(Code::Done, json!({"kind": "logout", "revoked": n}), format!("logged out; {n} tokens revoked at the server, local credentials deleted")))
+	}
+
+	async fn whoami(&mut self) -> Result<Reply, ClflError> {
+		auth::fresh_access(&self.st).await?;
+		let c = auth::current(&self.st)?.ok_or_else(|| ClflError::new(Code::NeedsConsent, "not_logged_in", "not logged in").next("clfl login"))?;
+		let left = c.expires_at.saturating_sub(auth::now());
+		Ok(Reply::new(
+			Code::Done,
+			json!({"kind": "whoami", "server": c.server, "scopes": c.scopes(), "expires_in": left, "refreshable": c.refresh.is_some()}),
+			format!("server: {}\nscopes: {}\nexpires in {left} s{}", c.server, scopes_line(&c.scopes()), if c.refresh.is_some() { ", then refreshes" } else { "" }),
+		))
+	}
+
+	/// A valid login, a client, and the repertoire as the server states it now.
+	async fn connect(&mut self) -> Result<(McpClient, Repertoire), ClflError> {
+		let token = auth::fresh_access(&self.st).await?;
+		let server = self.st.server();
+		let mut mcp = McpClient::new(&server, token, Some(self.st.clone()));
+		#[derive(serde::Serialize, serde::Deserialize)]
+		struct MetaCache {
+			at: u64,
+			scopes: BTreeSet<Scope>,
+		}
+		let mp = self.st.cache_file("meta");
+		let scopes = match store::read_json::<MetaCache>(&mp).filter(|m| auth::now() < m.at + 86400) {
+			Some(m) => m.scopes,
+			None => match auth::metadata(&server).await {
+				Ok(m) => {
+					let s: BTreeSet<Scope> = m.scopes_supported.into_iter().collect();
+					store::write_json(&mp, &MetaCache { at: auth::now(), scopes: s.clone() })?;
+					s
+				}
+				Err(_) => BTreeSet::new(),
+			},
+		};
+		let mut rep = repertoire::discover(&mut mcp, self.lens.as_ref(), &self.st, scopes).await.map_err(mcp_err)?;
+		let learned: BTreeMap<String, Scope> = store::read_json(&self.st.cache_file("learned")).unwrap_or_default();
+		for op in rep.ops.iter_mut() {
+			if op.needs.is_none()
+				&& let Some(s) = learned.get(&op.id) {
+					op.needs = Some(BTreeSet::from([s.clone()]));
+				}
+		}
+		if let Some(c) = rep.changed.take() {
+			say(self.json, &format!("repertoire changed ({} -> {}): added {:?} removed {:?} changed {:?}", c.from, c.to, c.added, c.removed, c.changed));
+			self.changed = Some(c);
+		}
+		Ok((mcp, rep))
+	}
+
+	fn learn(&self, op: &str, scope: &str) -> Result<(), ClflError> {
+		let p = self.st.cache_file("learned");
+		let mut m: BTreeMap<String, Scope> = store::read_json(&p).unwrap_or_default();
+		m.insert(op.into(), scope.into());
+		store::write_json(&p, &m)
+	}
+
+	async fn tools(&mut self) -> Result<Reply, ClflError> {
+		let (_, rep) = self.connect().await?;
+		let tools: Vec<&repertoire::Op> = rep.ops.iter().filter(|o| matches!(o.via, Invocation::Tool { .. })).collect();
+		let lensed = rep.ops.len() - tools.len();
+		let list: Vec<Value> = tools.iter().map(|o| json!({"name": o.name, "effect": o.effect, "summary": o.summary, "input": o.input})).collect();
+		let mut human: Vec<String> = tools.iter().map(|o| format!("{:24} {:7}  {}", o.name, o.effect.word(), o.summary.chars().take(70).collect::<String>())).collect();
+		if let Some(l) = &self.lens {
+			human.push(format!("{lensed} operations behind the {} lens", l.name));
+		}
+		Ok(Reply::new(
+			Code::Done,
+			json!({"kind": "tools", "server": rep.server, "fingerprint": rep.fingerprint, "tools": list, "lens": self.lens.as_ref().map(|l| &l.name), "lens_operations": lensed}),
+			human.join("\n"),
+		))
+	}
+
+	async fn intent(&mut self, words: Vec<String>, steer: Steer) -> Result<Reply, ClflError> {
+		let (mut mcp, rep) = self.connect().await?;
+		let input = Input { raw: words.join(" "), words };
+		let hist = History::open(&self.st);
+		let seen = Seen::load(&self.st);
+		let cx = Context { input: &input, rep: &rep, history: &hist, engine: &self.engine, seen: &seen, chosen: steer.chosen, renames: steer.renames };
+		match resolve::resolve(cx, &Admission::default()).await? {
+			Outcome::RunRead(plan) => {
+				if self.o.dry {
+					return self.propose(plan, &mut mcp, &rep).await;
+				}
+				let notes = if plan.notes.is_empty() { String::new() } else { format!("  ({})", plan.notes.join("; ")) };
+				say(self.json, &format!("reading: {}{notes}", plan.reading));
+				self.execute(plan, mcp, rep).await
+			}
+			Outcome::Propose(plan) => self.propose(plan, &mut mcp, &rep).await,
+			Outcome::Ask(q) => self.ask(q),
+			Outcome::Near { said, near, notes } => {
+				let names: Vec<String> = near.iter().filter_map(|n| rep.op(n)).map(|o| o.name.clone()).collect();
+				Ok(Reply::new(
+					Code::Usage,
+					json!({"kind": "near", "said": said, "near": names, "note": notes.join("; "), "notes": notes}),
+					format!("nothing here matches {said:?} by words or spelling; {}.\nnear: {}", notes.join("; "), names.join(", ")),
+				))
+			}
+		}
+	}
+
+	fn ask(&self, q: Question) -> Result<Reply, ClflError> {
+		store::write_json(&self.st.state.join("questions").join(format!("{}.json", q.id)), &q)?;
+		let choices: Vec<Value> = q.choices.iter().map(|c| json!({"n": c.n, "text": c.text})).collect();
+		let mut human = vec![q.text.clone()];
+		human.extend(q.choices.iter().map(|c| format!("  {}  {}", c.n, c.text)));
+		human.extend(q.notes.iter().map(|n| format!("  ({n})")));
+		human.push(format!("answer: clfl answer {} <n>", q.id));
+		Ok(Reply::new(Code::Question, json!({"kind": "question", "id": q.id, "text": q.text, "choices": choices, "notes": q.notes, "next": format!("clfl answer {} <n>", q.id)}), human.join("\n")))
+	}
+
+	/// Read the prior state a write will change, through the guard and the runner, and derive the
+	/// undo from it. Not on a dry run: a dry run sends nothing at all.
+	async fn derive_undo(&mut self, plan: &mut Plan, mcp: &mut McpClient, rep: &Repertoire) {
+		let Some(op) = rep.op(&plan.steps[0].op) else { return };
+		if plan.steps.len() != 1 || !op.effect.writes() {
+			return;
+		}
+		let Some(read) = plan::related_read(op, &plan.steps[0].args, rep) else {
+			plan.undo_note = Some("no read on this server shows the prior state, so there is no undo".into());
+			return;
+		};
+		let rprops = read.input.get("properties").and_then(Value::as_object).cloned().unwrap_or_default();
+		let args: BTreeMap<String, Arg> = plan.steps[0].args.iter().filter(|(k, _)| rprops.contains_key(*k)).map(|(k, a)| (k.clone(), a.clone())).collect();
+		let rplan = Plan::one(&format!("prior state for {}", plan.id), read, args, rep, vec![]);
+		let grant = auth::grant(&self.st).ok().flatten().unwrap_or(auth::Grant { scopes: BTreeSet::new(), expires_at: 0 });
+		let esc = self.lens.as_ref().map(|l| l.escalating.clone()).unwrap_or_default();
+		let checked = match guard::check(rplan, rep, &grant, &esc) {
+			Ok(c) => c,
+			Err(p) => {
+				plan.undo_note = Some(format!("could not read the prior state ({})", p.iter().map(Problem::text).collect::<Vec<_>>().join("; ")));
+				return;
+			}
+		};
+		match runner::run(checked, mcp, rep, self.lens.as_ref(), &self.st).await {
+			Ok((_, obs)) => match obs.last() {
+				Some(Observation::Ok { value, .. }) => match plan::derive_undo(plan, op, value, rep) {
+					Ok(u) => plan.undo = Some(Box::new(u)),
+					Err(why) => plan.undo_note = Some(why),
+				},
+				Some(Observation::MissingScope { scope, .. }) => {
+					let _ = self.learn(&read.id, scope);
+					plan.undo_note = Some(format!("could not read the prior state: needs {scope}"));
+				}
+				o => plan.undo_note = Some(format!("could not read the prior state: {o:?}")),
+			},
+			Err(e) => plan.undo_note = Some(format!("could not read the prior state: {}", e.message)),
+		}
+	}
+
+	async fn propose(&mut self, mut plan: Plan, mcp: &mut McpClient, rep: &Repertoire) -> Result<Reply, ClflError> {
+		if !self.o.dry {
+			self.derive_undo(&mut plan, mcp, rep).await;
+		}
+		// the guard's verdict is part of what a dry run shows
+		let grant = auth::grant(&self.st)?.unwrap_or(auth::Grant { scopes: BTreeSet::new(), expires_at: 0 });
+		let esc = self.lens.as_ref().map(|l| l.escalating.clone()).unwrap_or_default();
+		let problems = guard::check(plan.clone(), rep, &grant, &esc).err().unwrap_or_default();
+		if problems.is_empty() {
+			plan.state = PlanState::Checked;
+		}
+		plan.event(if self.o.dry { "proposed (dry: nothing sent)" } else { "proposed" });
+		plan.save(&self.st)?;
+		let _ = history::set_last(&self.st, &Last { phrase: history::phrase(&plan.said.split_whitespace().map(String::from).collect::<Vec<_>>()), op: plan.steps[0].op.clone(), name: plan.steps[0].name.clone() });
+		let text = self.plan_text(&plan, rep, &grant, &problems);
+		let obj = self.plan_json(&plan, rep, &grant, &problems);
+		if self.o.dry || self.json || !render::stdin_tty() {
+			return Ok(Reply::new(Code::Proposed, obj, format!("{text}\nrun it: clfl run {} yes", plan.id)));
+		}
+		say(false, &text);
+		if render::is_yes(&render::prompt("run it? [y/N]")) {
+			let (mcp2, rep2) = self.connect().await?;
+			return self.execute(plan, mcp2, rep2).await;
+		}
+		Ok(Reply::new(Code::Proposed, obj, format!("not run. later: clfl run {} yes", plan.id)))
+	}
+
+	fn needs(&self, plan: &Plan, rep: &Repertoire) -> BTreeSet<Scope> {
+		plan.steps.iter().filter_map(|s| rep.op(&s.op)).flat_map(|o| o.needs.clone().unwrap_or_default()).collect()
+	}
+
+	fn plan_text(&self, plan: &Plan, rep: &Repertoire, grant: &auth::Grant, problems: &[Problem]) -> String {
+		let kind = if plan.writes() { "write" } else { "read" };
+		let mut l = vec![format!("plan {}  ({kind}: proposed, not run{})", plan.id, if self.o.dry { ", dry: nothing sent" } else { "" })];
+		for s in &plan.steps {
+			l.push(format!("  {}", plan::step_line(s)));
+		}
+		if !plan.notes.is_empty() {
+			l.push(format!("  from: {}", plan.notes.join("; ")));
+		}
+		let needs = self.needs(plan, rep);
+		if !needs.is_empty() {
+			let missing: BTreeSet<Scope> = needs.difference(&grant.scopes).cloned().collect();
+			l.push(format!("  needs: {}{}", scopes_line(&needs), if missing.is_empty() { String::new() } else { format!(" (you have {})", scopes_line(&grant.scopes)) }));
+		}
+		for p in problems.iter().filter(|p| !matches!(p, Problem::NeedsScope { .. })) {
+			l.push(format!("  problem: {}", p.text()));
+		}
+		match (&plan.undo, &plan.undo_note) {
+			(Some(u), _) => l.push(format!("  undo:  clfl run {} undo  ({})", plan.id, plan::step_line(&u.steps[0]))),
+			(None, Some(n)) => l.push(format!("  undo:  none ({n})")),
+			(None, None) if self.o.dry => l.push("  undo:  not derived on a dry run (it would need a read)".into()),
+			_ => {}
+		}
+		l.join("\n")
+	}
+
+	fn plan_json(&self, plan: &Plan, rep: &Repertoire, grant: &auth::Grant, problems: &[Problem]) -> Value {
+		json!({
+			"kind": "plan", "id": plan.id, "writes": plan.writes(), "op": plan.steps[0].name, "args": plan.steps[0].args_json(),
+			"dry": self.o.dry, "notes": plan.notes, "reading": plan.reading, "steps": plan.steps,
+			"needs": self.needs(plan, rep), "granted": grant.scopes, "problems": problems,
+			"undo": plan.undo.as_ref().map(|u| json!({"id": u.id, "reading": u.reading, "next": format!("clfl run {} undo yes", plan.id)})),
+			"undo_note": plan.undo_note, "next": format!("clfl run {} yes", plan.id),
+		})
+	}
+
+	/// Guard, consent when a scope is missing, run, and report. Consent rounds are bounded.
+	async fn execute(&mut self, plan: Plan, mut mcp: McpClient, mut rep: Repertoire) -> Result<Reply, ClflError> {
+		let esc = self.lens.as_ref().map(|l| l.escalating.clone()).unwrap_or_default();
+		for _round in 0..3 {
+			let grant = auth::grant(&self.st)?.ok_or_else(|| ClflError::new(Code::NeedsConsent, "not_logged_in", "not logged in").next("clfl login"))?;
+			let checked = match guard::check(plan.clone(), &rep, &grant, &esc) {
+				Ok(c) => c,
+				Err(problems) => {
+					if let Some(Problem::NeedsScope { scopes }) = problems.iter().find(|p| matches!(p, Problem::NeedsScope { .. }))
+						&& problems.len() == 1 {
+							match self.consent(scopes.clone(), &plan, &grant).await? {
+								Consented::Retry => {
+									(mcp, rep) = self.connect().await?;
+									continue;
+								}
+								Consented::Stop(r) => return Ok(r),
+							}
+						}
+					return Ok(self.refuse_plan(&plan, &rep, problems));
+				}
+			};
+			let (done, obs) = runner::run(checked, &mut mcp, &rep, self.lens.as_ref(), &self.st).await?;
+			let op = rep.op(&done.steps[0].op).cloned();
+			match obs.last() {
+				Some(Observation::Ok { value, .. }) => {
+					if let (Some(op), false) = (&op, done.writes()) {
+						let mut seen = Seen::load(&self.st);
+						seen.remember(&self.st, op, value)?;
+						let _ = history::set_last(&self.st, &Last { phrase: history::phrase(&done.said.split_whitespace().map(String::from).collect::<Vec<_>>()), op: op.id.clone(), name: op.name.clone() });
+					}
+					let name = done.steps[0].name.clone();
+					let human = if done.writes() { format!("ran {}: {}", done.id, pyjson(value)) } else { render::table(value) };
+					return Ok(Reply::new(
+						Code::Done,
+						json!({"kind": "result", "plan": done.id, "op": name, "args": done.steps[0].args_json(), "notes": done.notes, "reading": done.reading, "value": value,
+							"undo": done.undo.as_ref().map(|_| format!("clfl run {} undo yes", done.id))}),
+						human,
+					));
+				}
+				Some(Observation::MissingScope { step, scope, .. }) => {
+					self.learn(&done.steps[*step].op, scope)?;
+					match self.consent(BTreeSet::from([scope.clone()]), &plan, &grant).await? {
+						Consented::Retry => {
+							(mcp, rep) = self.connect().await?;
+							continue;
+						}
+						Consented::Stop(r) => return Ok(r),
+					}
+				}
+				Some(Observation::NoOauthScope { .. }) => {
+					return Err(ClflError::new(Code::Refused, "no_oauth_scope", "the server says no OAuth scope covers this endpoint, so no login can do it; clfl does not mint API tokens (decision 0004)")
+						.with("plan", json!(done.id)));
+				}
+				Some(Observation::InvalidField { field, msg, .. }) => {
+					return Err(ClflError::new(Code::Refused, "invalid_field", format!("the server refused field {field}: {msg}")).with("plan", json!(done.id)).next("say it again with that field fixed"));
+				}
+				Some(Observation::UnknownPath { .. }) => {
+					return Err(ClflError::new(Code::Refused, "unknown_path", "the server does not know that path").with("plan", json!(done.id)).next("clfl tools"));
+				}
+				Some(Observation::Other { raw, .. }) => {
+					return Err(ClflError::new(Code::Refused, "refused", format!("refused by the server: {raw}")).with("plan", json!(done.id)).next(format!("clfl show {}", done.id)));
+				}
+				None => return Err(ClflError::usage("the plan has no steps")),
+			}
+		}
+		Err(ClflError::new(Code::NeedsConsent, "consent_loop", "the server kept asking for more scopes; stopped after three consents").with("plan", json!(plan.id)))
+	}
+
+	fn refuse_plan(&self, plan: &Plan, rep: &Repertoire, problems: Vec<Problem>) -> Reply {
+		let stale = plan.repertoire != rep.fingerprint && problems.iter().any(|p| matches!(p, Problem::Stale { .. } | Problem::Schema { .. }));
+		let (code, kind, why) = if stale {
+			(Code::Usage, "stale_plan", format!("plan {} no longer fits the server (it changed since the plan was made)", plan.id))
+		} else if let Some(Problem::Escalating { scope }) = problems.iter().find(|p| matches!(p, Problem::Escalating { .. })) {
+			(Code::Refused, "escalating_scope", format!("this needs {scope}, which lets clfl create API tokens with any permission you have; clfl never asks for it on its own. Say it yourself: clfl login {scope}"))
+		} else {
+			(Code::Usage, "invalid_plan", format!("plan {} does not pass the guard", plan.id))
+		};
+		let texts: Vec<String> = problems.iter().map(Problem::text).collect();
+		Reply::new(
+			code,
+			json!({"kind": "error", "code": kind, "id": plan.id, "op": plan.steps[0].name, "problem": texts, "problems": problems, "next": "say it again; clfl makes a new plan against the server as it is now"}),
+			format!("{why}:\n  {}\nnext: say it again", texts.join("\n  ")),
+		)
+	}
+
+	/// A missing scope becomes a consent for exactly it on top of what is granted: one key on a
+	/// terminal with a browser, a consent reply with a pending id for an agent.
+	async fn consent(&mut self, missing: BTreeSet<Scope>, plan: &Plan, grant: &auth::Grant) -> Result<Consented, ClflError> {
+		let esc = self.lens.as_ref().map(|l| l.escalating.clone()).unwrap_or_default();
+		if let Some(s) = missing.iter().find(|s| esc.contains(*s)) {
+			return Ok(Consented::Stop(self.refuse_plan(plan, &Repertoire { server: String::new(), fingerprint: plan.repertoire.clone(), ops: vec![], scopes_supported: BTreeSet::new(), changed: None }, vec![Problem::Escalating { scope: s.clone() }])));
+		}
+		let ms = scopes_line(&missing);
+		let mut notes = Vec::new();
+		let interactive = render::stdin_tty() && render::stdout_tty() && !self.o.json && auth::can_open_browser();
+		if interactive {
+			say(false, &format!("needs: {ms} (you have {})", scopes_line(&grant.scopes)));
+			let a = render::prompt(&format!("open the browser to grant {ms}? [Y/n]"));
+			if !(a.is_empty() || render::is_yes(&a)) {
+				return Ok(Consented::Stop(Reply::new(Code::NeedsConsent, json!({"kind": "error", "code": "consent_declined", "plan": plan.id}), "not granted; nothing ran")));
+			}
+			let sayf = |l: &str| say(false, l);
+			auth::ensure(&missing, Consent::Browser, &self.st, &sayf, &mut notes).await?;
+			say(false, &format!("granted {ms}."));
+			return Ok(Consented::Retry);
+		}
+		match auth::ensure(&missing, Consent::Pending { plan: Some(plan.id.clone()) }, &self.st, &|_| {}, &mut notes).await? {
+			Ensured::Pending { url, pending, asking } => Ok(Consented::Stop(Reply::new(
+				Code::NeedsConsent,
+				json!({"kind": "consent", "url": url, "pending": pending, "missingScope": missing.iter().next(), "missing": missing, "granted": grant.scopes, "asking": asking,
+					"plan": plan.id, "next": format!("open url, then: clfl login finish=<redirect url>; then clfl run {} yes", plan.id)}),
+				format!("needs: {ms} (you have {})\nopen: {url}\nthen: clfl login finish=<address you land on>\nthen: clfl run {} yes", scopes_line(&grant.scopes), plan.id),
+			))),
+			Ensured::Granted(..) => Ok(Consented::Retry),
+		}
+	}
+
+	async fn run_saved(&mut self, id: &str) -> Result<Reply, ClflError> {
+		let saved = Plan::load(&self.st, id)?;
+		let plan = if self.o.undo {
+			match saved.undo.clone() {
+				Some(u) => *u,
+				None => return Err(ClflError::new(Code::Usage, "no_undo", format!("plan {id} has no undo: {}", saved.undo_note.clone().unwrap_or_else(|| "none was derived".into())))),
+			}
+		} else {
+			saved
+		};
+		if matches!(plan.state, PlanState::Done) {
+			return Err(ClflError::new(Code::Usage, "already_ran", format!("plan {} already ran", plan.id)).next("say it again for a new plan"));
+		}
+		if !self.o.yes {
+			if !render::stdin_tty() || self.json {
+				return Ok(Reply::new(Code::Proposed, json!({"kind": "error", "code": "needs_yes", "plan": plan.id, "next": format!("clfl run {id}{} yes", if self.o.undo { " undo" } else { "" })}), format!("say: clfl run {id} yes")));
+			}
+			for s in &plan.steps {
+				say(false, &format!("  {}", plan::step_line(s)));
+			}
+			if !render::is_yes(&render::prompt("run it? [y/N]")) {
+				return Ok(Reply::new(Code::Proposed, json!({"kind": "plan", "id": plan.id, "next": format!("clfl run {id} yes")}), format!("not run. later: clfl run {id} yes")));
+			}
+		}
+		let (mcp, rep) = self.connect().await?;
+		self.execute(plan, mcp, rep).await
+	}
+
+	fn show(&self, id: &str) -> Result<Reply, ClflError> {
+		let p = Plan::load(&self.st, id)?;
+		let human = format!(
+			"plan {}  ({:?})\n  said: {}\n{}\n  from: {}\n  log: {}",
+			p.id,
+			p.state,
+			p.said,
+			p.steps.iter().map(|s| format!("  {}  [{}]", plan::step_line(s), s.args.iter().map(|(k, a)| format!("{k}: {}", prov(&a.from))).collect::<Vec<_>>().join(", "))).collect::<Vec<_>>().join("\n"),
+			if p.notes.is_empty() { "-".into() } else { p.notes.join("; ") },
+			p.log.iter().map(|e| e.event.clone()).collect::<Vec<_>>().join(", ")
+		);
+		Ok(Reply::new(Code::Done, serde_json::to_value(&p).expect("json"), human))
+	}
+
+	async fn answer(&mut self, qid: &str, n: usize) -> Result<Reply, ClflError> {
+		if !qid.chars().all(|c| c.is_ascii_alphanumeric()) {
+			return Err(ClflError::usage(format!("{qid} is not a question id")));
+		}
+		let q: Question = store::read_json(&self.st.state.join("questions").join(format!("{qid}.json"))).ok_or_else(|| ClflError::new(Code::Usage, "no_question", format!("there is no question {qid}")))?;
+		let c = q.choices.iter().find(|c| c.n == n).ok_or_else(|| ClflError::usage(format!("{qid} has choices 1 to {}", q.choices.len())).next(format!("clfl answer {qid} 1")))?;
+		let mut steer = Steer::default();
+		match &c.then {
+			// choosing is an act: the phrase now means this op next time
+			Then::Op(id) => {
+				History::open(&self.st).correct(&history::phrase(&q.said), id)?;
+				steer.chosen = Some(id.clone());
+			}
+			Then::Key { from, to } => {
+				steer.renames.insert(from.clone(), to.clone());
+			}
+			Then::Other => return Err(ClflError::usage("say it in other words").next("clfl <what you want done>")),
+		}
+		self.intent(q.said.clone(), steer).await
+	}
+
+	async fn no(&mut self, words: Vec<String>) -> Result<Reply, ClflError> {
+		let last = history::last(&self.st).ok_or_else(|| ClflError::usage("there is nothing to correct yet"))?;
+		let (_, rep) = self.connect().await?;
+		let input = Input { raw: words.join(" "), words: words.clone() };
+		let hist = History::open(&self.st);
+		let seen = Seen::default();
+		let off = AnyEngine::None;
+		let cx = Context { input: &input, rep: &rep, history: &hist, engine: &off, seen: &seen, chosen: None, renames: BTreeMap::new() };
+		let op = match resolve::resolve(cx, &Admission::default()).await? {
+			Outcome::RunRead(p) | Outcome::Propose(p) => p.steps[0].op.clone(),
+			Outcome::Ask(q) => match q.choices.iter().find_map(|c| if let Then::Op(o) = &c.then { Some(o.clone()) } else { None }) {
+				Some(o) if q.choices.iter().filter(|c| matches!(c.then, Then::Op(_))).count() == 1 => o,
+				_ => return self.ask(q),
+			},
+			Outcome::Near { near, .. } => {
+				let names: Vec<String> = near.iter().filter_map(|n| rep.op(n)).map(|o| o.name.clone()).collect();
+				return Err(ClflError::new(Code::Usage, "near", format!("\"{}\" does not name an operation either; near: {}", words.join(" "), names.join(", "))).with("near", json!(names)));
+			}
+		};
+		let name = rep.op(&op).map(|o| o.name.clone()).unwrap_or_default();
+		History::open(&self.st).correct(&last.phrase, &op)?;
+		Ok(Reply::new(
+			Code::Done,
+			json!({"kind": "corrected", "said": last.phrase, "was": last.name, "now": name, "next": format!("clfl {}", last.phrase)}),
+			format!("noted: \"{}\" now means {name} (was {}). Say it again to run it.", last.phrase, last.name),
+		))
+	}
+
+	async fn method(&mut self, method: &str, path: &str, rest: Vec<String>) -> Result<Reply, ClflError> {
+		guard::safe_path(path).map_err(|p| ClflError::new(Code::Usage, "path_refused", p.text()))?;
+		let (mut mcp, rep) = self.connect().await?;
+		let hit = rep.ops.iter().find_map(|o| match &o.via {
+			Invocation::Lens { method: m, path: t, .. } if m == method => match_template(t, path).map(|a| (o, a)),
+			_ => None,
+		});
+		let Some((op, params)) = hit else {
+			let names: Vec<String> = rep.ops.iter().take(5).map(|o| o.name.clone()).collect();
+			return Ok(Reply::new(
+				Code::Usage,
+				json!({"kind": "near", "said": format!("{method} {path}"), "near": names, "note": "no operation on this server has that method and path"}),
+				format!("no operation on this server is {method} {path}; see: clfl tools"),
+			));
+		};
+		let mut args: BTreeMap<String, Arg> = params.into_iter().map(|(k, v)| (k, Arg { value: Value::String(v), from: Provenance::Typed })).collect();
+		let (mut query, mut body) = (serde_json::Map::new(), serde_json::Map::new());
+		for w in &rest {
+			if let Some((k, v)) = w.split_once('=') {
+				let v = serde_json::from_str(v).unwrap_or_else(|_| Value::String(v.into()));
+				if op.effect == Effect::Read { query.insert(k.into(), v) } else { body.insert(k.into(), v) };
+			}
+		}
+		if !query.is_empty() {
+			args.insert("query".into(), Arg { value: Value::Object(query), from: Provenance::Typed });
+		}
+		if !body.is_empty() {
+			args.insert("body".into(), Arg { value: Value::Object(body), from: Provenance::Typed });
+		}
+		let plan = Plan::one(&format!("{method} {path} {}", rest.join(" ")), op, args, &rep, vec!["exact form: no inference".into()]);
+		match Admission::default().decide(resolve::StageId::Exact, plan) {
+			Outcome::RunRead(p) if !self.o.dry => {
+				say(self.json, &format!("reading: {}", p.reading));
+				self.execute(p, mcp, rep).await
+			}
+			Outcome::RunRead(p) | Outcome::Propose(p) => self.propose(p, &mut mcp, &rep).await,
+			_ => unreachable!("decide returns run or propose"),
+		}
+	}
+}
+
+fn match_template(t: &str, path: &str) -> Option<Vec<(String, String)>> {
+	let (a, b): (Vec<&str>, Vec<&str>) = (t.split('/').collect(), path.split('/').collect());
+	if a.len() != b.len() {
+		return None;
+	}
+	let mut out = Vec::new();
+	for (x, y) in a.iter().zip(&b) {
+		match x.strip_prefix('{').and_then(|s| s.strip_suffix('}')) {
+			Some(n) => out.push((n.to_string(), y.to_string())),
+			None if x == y => {}
+			None => return None,
+		}
+	}
+	Some(out)
+}
+
+fn prov(p: &Provenance) -> String {
+	match p {
+		Provenance::Typed => "typed".into(),
+		Provenance::Form { said, score } => format!("form {score:.2} from {said:?}"),
+		Provenance::History { entry } => format!("history #{entry}"),
+		Provenance::Read { step } => format!("read in step {step}"),
+		Provenance::Model { model, p, .. } => format!("model {model} p={p}"),
+	}
+}
+
+fn login_reply(g: &auth::Grant, plan: Option<String>, notes: Vec<String>) -> Reply {
+	let s = scopes_line(&g.scopes);
+	let next = plan.as_ref().map(|p| format!("clfl run {p} yes"));
+	let mut human = format!("logged in; scopes: {s}");
+	if let Some(n) = &next {
+		human.push_str(&format!("\nnext: {n}"));
+	}
+	for n in &notes {
+		human = format!("{n}\n{human}");
+	}
+	Reply::new(Code::Done, json!({"kind": "login", "scopes": g.scopes, "expires_in": g.expires_at.saturating_sub(auth::now()), "plan": plan, "notes": notes, "next": next}), human)
+}
+
+#[cfg(test)]
+mod tests {
+	use super::*;
+	#[test]
+	fn templates() {
+		assert_eq!(match_template("/zones/{zone_id}/dns_records", "/zones/abc/dns_records").unwrap(), vec![("zone_id".to_string(), "abc".to_string())]);
+		assert!(match_template("/zones/{zone_id}", "/zones/abc/dns_records").is_none());
+		assert!(match_template("/zones", "/accounts").is_none());
+	}
+}

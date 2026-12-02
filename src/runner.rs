@@ -1,0 +1,69 @@
+//! Runs a checked plan. The only module that sends `tools/call` for a plan.
+
+use crate::error::{ClflError, Code};
+use crate::guard::{self, Checked};
+use crate::lens::{self, Lens};
+use crate::mcp::McpClient;
+use crate::plan::{Plan, PlanState};
+use crate::repertoire::{Invocation, Repertoire};
+use crate::store::Store;
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "observed", rename_all = "snake_case")]
+pub enum Observation {
+	Ok { step: usize, value: Value },
+	MissingScope { step: usize, scope: String, group: Option<String> },
+	NoOauthScope { step: usize },
+	InvalidField { step: usize, field: String, msg: String },
+	UnknownPath { step: usize },
+	Other { step: usize, raw: String },
+}
+
+impl Observation {
+	pub fn ok(&self) -> bool {
+		matches!(self, Observation::Ok { .. })
+	}
+}
+
+/// The tool name and arguments one step sends.
+pub fn wire(rep: &Repertoire, lens: Option<&Lens>, op_id: &str, args: &Value) -> Result<(String, Value), ClflError> {
+	let op = rep.op(op_id).ok_or_else(|| ClflError::new(Code::Usage, "stale_plan", format!("operation {op_id} is gone")))?;
+	match &op.via {
+		Invocation::Tool { name } => Ok((name.clone(), args.clone())),
+		Invocation::Lens { tool, method, path, .. } => {
+			let t = lens.and_then(|l| l.invoke.as_ref()).ok_or_else(|| ClflError::new(Code::Usage, "no_lens", "this operation needs its lens, which is not loaded"))?;
+			let path = guard::fill_path(path, args).map_err(|p| ClflError::new(Code::Usage, "path_refused", p.text()))?;
+			let call = json!({"method": method, "path": path, "query": args.get("query"), "body": args.get("body")});
+			Ok((tool.clone(), json!({ t.arg.clone(): lens::render(t, &call) })))
+		}
+	}
+}
+
+/// Run every step in order; stop at the first that is not Ok. The plan's state and log are
+/// updated and saved after each step, so an interrupted run says how far it got.
+pub async fn run(p: Checked, mcp: &mut McpClient, rep: &Repertoire, lens: Option<&Lens>, log: &Store) -> Result<(Plan, Vec<Observation>), ClflError> {
+	let mut plan = p.into_plan();
+	plan.state = PlanState::Confirmed;
+	let mut obs = Vec::new();
+	for i in 0..plan.steps.len() {
+		plan.state = PlanState::Running { done: i };
+		plan.save(log)?;
+		let (tool, args) = wire(rep, lens, &plan.steps[i].op, &plan.steps[i].args_json())?;
+		plan.event(format!("call {tool} (step {i})"));
+		let out = mcp.call_tool(&tool, &args).await.map_err(crate::mcp::mcp_err)?;
+		let o = lens::read_refusal(lens, &out, i);
+		obs.push(o.clone());
+		if !o.ok() {
+			plan.state = if i == 0 { PlanState::Refused { why: o.clone() } } else { PlanState::Partial { done: i, why: o.clone() } };
+			plan.event(format!("refused at step {i}"));
+			plan.save(log)?;
+			return Ok((plan, obs));
+		}
+	}
+	plan.state = PlanState::Done;
+	plan.event("done");
+	plan.save(log)?;
+	Ok((plan, obs))
+}

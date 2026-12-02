@@ -1,0 +1,182 @@
+//! A plan is data: the steps, every argument with where it came from, the state, the undo.
+
+use crate::error::{ClflError, Code};
+use crate::repertoire::{Effect, Fingerprint, Op, OpId, Repertoire};
+use crate::runner::Observation;
+use crate::store::{self, Store};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::collections::BTreeMap;
+
+pub type PlanId = String;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(tag = "from", rename_all = "lowercase")]
+pub enum Provenance {
+	/// The user typed it as is.
+	Typed,
+	/// The user typed something close, read by form evidence.
+	Form { said: String, score: f64 },
+	History { entry: u64 },
+	/// Taken from the prior state that step `step` of the proposal read.
+	Read { step: usize },
+	Model { engine: String, model: String, p: f32 },
+}
+
+impl Provenance {
+	pub fn by_model(&self) -> bool {
+		matches!(self, Provenance::Model { .. })
+	}
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Arg {
+	pub value: Value,
+	#[serde(flatten)]
+	pub from: Provenance,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Step {
+	pub op: OpId,
+	/// The op's name when the plan was made, for messages after the op is gone.
+	pub name: String,
+	pub args: BTreeMap<String, Arg>,
+	pub effect: Effect,
+}
+
+impl Step {
+	pub fn args_json(&self) -> Value {
+		Value::Object(self.args.iter().map(|(k, a)| (k.clone(), a.value.clone())).collect::<Map<_, _>>())
+	}
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "state", rename_all = "lowercase")]
+pub enum PlanState {
+	Proposed,
+	Checked,
+	Confirmed,
+	Running { done: usize },
+	Done,
+	Refused { why: Observation },
+	Partial { done: usize, why: Observation },
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LogEntry {
+	pub at: u64,
+	pub event: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Plan {
+	pub id: PlanId,
+	pub said: String,
+	/// How clfl read the words, in its words.
+	pub reading: String,
+	pub steps: Vec<Step>,
+	#[serde(flatten)]
+	pub state: PlanState,
+	pub undo: Option<Box<Plan>>,
+	/// Why there is no undo, when there is none.
+	pub undo_note: Option<String>,
+	pub repertoire: Fingerprint,
+	pub notes: Vec<String>,
+	#[serde(default)]
+	pub log: Vec<LogEntry>,
+}
+
+pub fn new_id() -> PlanId {
+	format!("p{}", store::random_hex(2))
+}
+
+/// `name {"k": "v"}`, the one-line reading of a step.
+pub fn step_line(s: &Step) -> String {
+	if s.args.is_empty() { s.name.clone() } else { format!("{} {}", s.name, crate::render::pyjson(&s.args_json())) }
+}
+
+impl Plan {
+	pub fn one(said: &str, op: &Op, args: BTreeMap<String, Arg>, rep: &Repertoire, notes: Vec<String>) -> Plan {
+		let step = Step { op: op.id.clone(), name: op.name.clone(), args, effect: op.effect };
+		Plan {
+			id: new_id(),
+			said: said.into(),
+			reading: step_line(&step),
+			steps: vec![step],
+			state: PlanState::Proposed,
+			undo: None,
+			undo_note: None,
+			repertoire: rep.fingerprint.clone(),
+			notes,
+			log: Vec::new(),
+		}
+	}
+	pub fn writes(&self) -> bool {
+		self.steps.iter().any(|s| s.effect.writes())
+	}
+	pub fn by_model(&self) -> bool {
+		self.steps.iter().any(|s| s.args.values().any(|a| a.from.by_model()))
+	}
+	pub fn event(&mut self, e: impl Into<String>) {
+		self.log.push(LogEntry { at: crate::auth::now(), event: e.into() });
+	}
+	fn path(st: &Store, id: &str) -> std::path::PathBuf {
+		st.state.join("plans").join(format!("{id}.json"))
+	}
+	pub fn save(&self, st: &Store) -> Result<(), ClflError> {
+		store::write_json(&Self::path(st, &self.id), self)
+	}
+	pub fn load(st: &Store, id: &str) -> Result<Plan, ClflError> {
+		if !id.chars().all(|c| c.is_ascii_alphanumeric()) {
+			return Err(ClflError::usage(format!("{id} is not a plan id")));
+		}
+		store::read_json(&Self::path(st, id)).ok_or_else(|| ClflError::new(Code::Usage, "no_plan", format!("there is no plan {id}")).next("say what you want done; clfl makes a plan"))
+	}
+}
+
+/// The read whose rows are the prior state of a write: a read op whose words are all among the
+/// write's words, and whose required arguments the write already has. Structure only, no names.
+pub fn related_read<'a>(write: &Op, args: &BTreeMap<String, Arg>, rep: &'a Repertoire) -> Option<&'a Op> {
+	let content = |o: &Op| crate::resolve::content_words(o);
+	let wc = content(write);
+	rep.ops
+		.iter()
+		.filter(|o| o.effect == crate::repertoire::Effect::Read && matches!(o.via, crate::repertoire::Invocation::Tool { .. }) == matches!(write.via, crate::repertoire::Invocation::Tool { .. }))
+		.filter(|o| {
+			let rc = content(o);
+			!rc.is_empty() && rc.len() < wc.len() && rc.iter().all(|w| wc.contains(w))
+		})
+		.filter(|o| crate::guard::required(&o.input).iter().all(|r| args.contains_key(r)))
+		.max_by_key(|o| content(o).len())
+}
+
+/// The undo of a write, from the rows the related read returned. A row matches on the identity
+/// fields the write names (`id` or `name`); the undo puts its old values back.
+pub fn derive_undo(plan: &Plan, write: &Op, read_step_value: &Value, rep: &Repertoire) -> Result<Plan, String> {
+	let step = &plan.steps[0];
+	let rows = crate::resolve::rows(read_step_value);
+	let props = write.input.get("properties").and_then(Value::as_object).cloned().unwrap_or_default();
+	let ident: Vec<&str> = ["id", "name"].into_iter().filter(|k| step.args.contains_key(*k)).collect();
+	if ident.is_empty() {
+		return Err("the write names no id or name to find its prior state by".into());
+	}
+	let row = rows
+		.iter()
+		.find(|r| ident.iter().all(|k| r.get(*k) == step.args.get(*k).map(|a| &a.value)))
+		.ok_or_else(|| format!("nothing with that {} existed before, and the server offers no inverse clfl can name", ident.join(" and ")))?;
+	let mut args = BTreeMap::new();
+	for (k, a) in &step.args {
+		let v = row.get(k).filter(|_| props.contains_key(k)).cloned();
+		args.insert(k.clone(), match v {
+			Some(v) => Arg { value: v, from: Provenance::Read { step: 0 } },
+			None => a.clone(),
+		});
+	}
+	if args.iter().all(|(k, a)| step.args.get(k).map(|b| &b.value) == Some(&a.value)) {
+		return Err("the prior state already equals the plan; nothing would change".into());
+	}
+	let mut u = Plan::one(&format!("undo {}", plan.id), write, args, rep, vec![format!("prior state read before {} was proposed", plan.id)]);
+	u.id = format!("{}u", plan.id);
+	Ok(u)
+}
