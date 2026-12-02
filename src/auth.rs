@@ -515,6 +515,12 @@ async fn browser(st: &Store, needed: &BTreeSet<Scope>, say: &dyn Fn(&str), notes
 	finish(st, &landed).await
 }
 
+/// The page the browser lands on: a cloud hands a key to a terminal, or keeps it when consent was denied.
+/// Static apart from the variant; nothing from the request is echoed into it.
+fn landing(denied: bool) -> String {
+	include_str!("landing.html").replace("{{state}}", if denied { "no" } else { "ok" })
+}
+
 /// Read one HTTP request on the loopback listener. Returns its query when it is the callback.
 async fn callback(sock: tokio::net::TcpStream) -> Option<String> {
 	let mut r = BufReader::new(sock);
@@ -528,9 +534,8 @@ async fn callback(sock: tokio::net::TcpStream) -> Option<String> {
 	}
 	let path = line.split_whitespace().nth(1)?.to_string();
 	let ok = path.starts_with("/callback?") && (path.contains("code=") || path.contains("error="));
-	let body = if ok { "clfl: done. You can close this tab." } else { "not found" };
-	let status = if ok { "200 OK" } else { "404 Not Found" };
-	let resp = format!("HTTP/1.1 {status}\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
+	let (status, ctype, body) = if ok { ("200 OK", "text/html; charset=utf-8", landing(path.contains("error="))) } else { ("404 Not Found", "text/plain", "not found".to_string()) };
+	let resp = format!("HTTP/1.1 {status}\r\nContent-Type: {ctype}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n{body}", body.len());
 	let mut s = r.into_inner();
 	let _ = s.write_all(resp.as_bytes()).await;
 	let _ = s.shutdown().await;
@@ -543,6 +548,12 @@ mod tests {
 	#[test]
 	fn pkce_s256_matches_python_hashlib() {
 		assert_eq!(pkce_challenge("dBjftJeZ4CVP-mJ92K9q2CYs0O0Krbp6AMeKmPwBWmQ"), "IZAaIDOcfXnPoqn3vuMES1uxd_0ADFC3xq4cH5JeE68");
+	}
+	#[test]
+	fn landing_has_two_variants_and_no_placeholder() {
+		let (ok, no) = (landing(false), landing(true));
+		assert!(ok.contains(r#"<body class="ok">"#) && no.contains(r#"<body class="no">"#));
+		assert!(!ok.contains("{{") && ok.len() < 8192);
 	}
 	#[test]
 	fn secret_debug_is_redacted() {
