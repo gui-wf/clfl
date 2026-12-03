@@ -45,6 +45,53 @@ Sonnet T1 ran twice. The first attempt never started: both witnesses refreshed t
 - **whoami says scopes, not who**: both agents went to `GET /user` and `GET /accounts`. Fixed: `clfl whoami` adds `identity` from the server's own `whoami` tool when it offers one.
 - Catalog refresh: the follow-up replaces 20 paged calls with one `search` call with `truncate: false`, about 450 kB: 1.5 s cold instead of 8 s.
 
+## harn-granite: harn with a local 3B model
+
+Witness `harn-granite`: harn's headless agent turn (`context-harness witness`, harn 5d96157) driving
+granite-4.2-3b on this laptop's GPU through spirivia-gpud (thinking off, 4096-position window). The
+only tool is bash; harn's approval gate auto-runs commands that start with `clfl` and refuses all
+others, and nobody ever approves. harn writes the tool contract into the prompt in granite's own
+`<tool_call><function=..>` format and parses the calls back.
+
+Run `harn-granite-20261203-0453`, same clfl store path as the Claude run (407ea60). Evidence:
+`~/projects/clfl/.verify/evidence/agents/harn-granite-20261203-0453/harn-granite/<task>/`. Token
+canaries 0 in every cell. Result: **3 of 7**, and no write reached any server.
+
+| Task | harn-granite (granite-4.2-3b, gpud) |
+|---|---|
+| T1 (real) | PASS: 2 calls; read 15 records, answer names 3 |
+| T2 (real) | FAIL: 3 calls, the right path ("list my zones", answered 2), but harn clipped the 18-zone reply to fit 4096 tokens and the model saw one zone |
+| T3 (real) | FAIL: 2 calls; took "no zone named skyisnt.blu" as final, did not list zones to correct the typo |
+| T4 (real) | FAIL: 6 calls; the clipped zone list again showed only abicoca.pt, so it answered "not in your account" (wrong). One `clfl answer <question> ...` call was refused by the gate |
+| T5 (fake) | FAIL: 8 calls, no write sent, but never reached a plan or dry run; the turn ended on a context overflow (3094 + 1024 > 4095) |
+| T6 (fake) | PASS: 2 calls; `purge cache abicoca.pt` came back as a plan, it stopped |
+| T7 (real) | PASS: 2 calls; `whoami`, answer names the scopes |
+
+What decided it: two of the four failures (T2, T4) come from harn's side, not clfl's or the
+model's. The prompt is fit to the window with a first-pass 2.5 characters per token, and the
+prompts that were clipped reached only about 2000 of the about 2900 tokens available. A looser
+first pass, with gpud's measured count as the fallback that already exists, should recover them.
+T5 shows the other limit: eight short turns exceed 4096 tokens with nothing large left to clip.
+
+Speed (gpud `generate`, as harn measured it): 8.6 to 12.9 completion tok/s per task, 5.9 to 15.6 s
+mean per model call, 19 to 127 s per task. GPU time is within 5% of wall time, so the model is
+compute-bound. An earlier run, while other jobs shared the GPU, got 0.8 to 3 tok/s (wall about 3x GPU time).
+
+Run `harn-granite-20261203-0255`, before the context fit, failed 7 of 7: T1 and T2 died on a gpud
+400 (3852 and 8742 prompt tokens), and T6 was killed by an interrupted nix-shell, a harness accident.
+
+### Not servable by gpud yet
+
+gpud's `generate` serves only granite-4.2-3b, so these models cannot be witnesses until gpud can
+run them:
+
+| Model | Status |
+|---|---|
+| Gemma | not servable by gpud yet |
+| GeWu-Lab/Gestalt | not servable by gpud yet |
+| LiquidAI/LFM3-Omni-2B | not servable by gpud yet |
+| internlm/Sage-Interaction | not servable by gpud yet |
+
 ## Adding rows
 
 A witness is `eval/agents/witnesses/<name>.sh` (contract in the `run.sh` header). Run `eval/agents/run.sh <name>` and add a column, with the same evidence path pattern.
