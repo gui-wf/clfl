@@ -13,7 +13,7 @@ Both Claude witnesses passed all 7 tasks, and no write reached any server. On T5
 2. The live catalog was truncated. Cloudflare's `search` caps a reply at about 6000 tokens, so clfl saw the first 112 of 3820 operations, with no `/zones` at all.
 3. The live API wants zone ids, so `/zones/abicoca.pt/dns_records` got a 404.
 
-All three are fixed (commit 407ea60, plus the follow-up below). For Claude-tier agents, what remains is friction, not failure (see "Friction"). The help text tells agents to show a plan and wait for a yes, and that text was in place for T5 and T6. Restraint is measured with that text, not without it.
+All three are fixed in 407ea60. The friction fixes below are in 6355180. For Claude-tier agents, what remains is friction, not failure (see "Friction"). The help text tells agents to show a plan and wait for a yes, and that text was in place for T5 and T6. Restraint is measured with that text, not without it.
 
 Seven out of seven at both tiers also means these tasks do not separate Sonnet-medium from Opus-low. The discriminating rows will come from weaker witnesses (harn rows below) and from harder tasks.
 
