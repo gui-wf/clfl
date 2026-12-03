@@ -34,6 +34,10 @@ def main():
     for k in ("PATH", "LANG", "NIX_PATH"):  # NIX_PATH: nix-shell shebangs (the stand-in) need it
         if k in os.environ: env[k] = os.environ[k]
     env["TERM"] = "xterm-256color"; env["COLUMNS"] = "120"; env["LINES"] = "40"
+    # clfl's store must be this run's private tree, never the real ~/.config, ~/.local/state, ~/.cache
+    for k in ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"):
+        if not os.path.realpath(env.get(k, "")).startswith(os.path.realpath(R) + "/"):
+            sys.exit(f"refusing: {k}={env.get(k)!r} is not inside {R}; clfl would touch a real store")
     ev = env["CLFL_EVIDENCE"]; os.makedirs(ev, exist_ok=True)
     cmd = shlex.split(env["CLFL_BIN"]) + words
     reqlog = f"{R}/server/requests.jsonl"

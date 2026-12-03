@@ -20,6 +20,11 @@ import json, os, socket, subprocess, sys, threading, time
 host, sockdir, clfl, mode, envfile = sys.argv[1:6]
 env = {"PATH": "/run/current-system/sw/bin", "LANG": "C.UTF-8"}
 env.update(dict(l.split("=", 1) for l in open(envfile).read().splitlines() if "=" in l and not l.startswith("#")))
+# clfl's store must be the task's private tree (host dir or a /tmp/clfl-verify-* run), never the real one
+for k in ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"):
+    v = os.path.realpath(env.get(k, ""))
+    if not (v.startswith(os.path.realpath(host) + "/") or v.startswith("/tmp/clfl-verify-")):
+        sys.exit(f"refusing: {k}={env.get(k)!r} is not a private store")
 REFUSE = {"fake": {"server"}, "real": {"server", "run", "login", "logout"}}[mode]
 os.makedirs(sockdir, exist_ok=True)
 path = f"{sockdir}/clfl.sock"

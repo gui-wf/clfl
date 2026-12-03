@@ -16,7 +16,7 @@ A user gives clfl access to their account by approving one consent page, in a br
 - `clfl login [scope ...]` in a terminal.
 - `clfl login headless` (agent or ssh), then `clfl login finish=<address>`.
 - Implicitly, when a plan needs a scope (see refusal-scope-add.md).
-- `clfl whoami`, `clfl logout`.
+- `clfl whoami`, `clfl logout yes` (a bare logout off a terminal is refused).
 
 ## Driving it with drive.py
 
@@ -26,7 +26,7 @@ Preconditions: launched run, not yet logged in (doctor shows `WARN login`).
 - **Whoami.** Run `drive.py $ID 02-whoami --pipe -- whoami json`. JSON with `scopes` and `expires_in`; the canary at cleanup reports 0 files with a token.
 - **Headless.** Run `drive.py $ID 03-headless --pipe -- login headless`. Exit 3, JSON `kind: consent`. Approve as the user: `RED=$($S/helpers/fake_browser.py print "<url from 03>")`. Then `drive.py $ID 04-finish --pipe -- login finish="$RED"`: exit 0, `kind: login`.
 - **Refresh.** Launch with `FAKE_TTL=5`, log in, wait 6 s, run `drive.py $ID 05-after-expiry --pipe -- list zones`. Exit 0; `.server.jsonl` has one `"grant": "refresh_token"` line.
-- **Logout.** Run `drive.py $ID 06-logout --pipe -- logout`. `.server.jsonl` has two `revoke` lines with `found: true`. Then `whoami json` exits 3.
+- **Logout.** Run `drive.py $ID 06-logout-bare --pipe -- logout`: exit 11, `needs_yes`, nothing revoked, credentials still on disk. Then `drive.py $ID 06-logout --pipe -- logout yes`. `.server.jsonl` has two `revoke` lines with `found: true`. Then `whoami json` exits 3.
 - **Live (read-only).** `doctor.py live` with `CLFL_LIVE_STATE` set; see SKILL.md Doctor.
 
 ## Gotchas

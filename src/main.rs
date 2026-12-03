@@ -52,7 +52,7 @@ clfl: say what you want done on your Cloudflare account, in your own words.
   clfl tools                   every operation the server offers
   clfl whoami                  who you are logged in as, your scopes, and the server's own
                                word on the account when it has a whoami tool
-  clfl login [scopes] | logout | server [url]
+  clfl login [scopes] | logout yes | server [url]
 
 Reads run at once and say how your words were read. Writes never run on their own: they come
 back as a plan (exit 11) with its checks and undo. Only `clfl run <plan> yes` runs it. If you are
@@ -184,6 +184,18 @@ impl App {
 	async fn logout(&mut self) -> Result<Reply, ClflError> {
 		if auth::current(&self.st)?.is_none() {
 			return Ok(Reply::new(Code::Done, json!({"kind": "logout", "revoked": 0}), "not logged in; nothing to revoke"));
+		}
+		// Logout revokes the grant at the server and deletes the local store: not undoable, so it
+		// waits for a yes like any write. On 2 Dec an agent probing clfl ran a bare `clfl logout`
+		// on a pipe with the real HOME and revoked Guilherme's login.
+		if !self.o.yes {
+			let server = self.st.server();
+			if !render::stdin_tty() || self.json {
+				return Ok(Reply::new(Code::Proposed, json!({"kind": "error", "code": "needs_yes", "server": server, "next": "clfl logout yes"}), format!("logout revokes your login at {server} and deletes it here. say: clfl logout yes")));
+			}
+			if !render::is_yes(&render::prompt(&format!("log out of {server} and revoke the login? [y/N]"))) {
+				return Ok(Reply::new(Code::Proposed, json!({"kind": "logout", "revoked": 0}), "not logged out"));
+			}
 		}
 		let n = auth::revoke_all(&self.st).await?;
 		Ok(Reply::new(Code::Done, json!({"kind": "logout", "revoked": n}), format!("logged out; {n} tokens revoked at the server, local credentials deleted")))

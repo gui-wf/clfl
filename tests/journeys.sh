@@ -35,6 +35,15 @@ finish() {
 	check canary "grep -q 'canary: 0 evidence' '$EV/canary.txt'" "a token reached the evidence ($(cat "$EV/canary.txt" 2>/dev/null))"
 }
 
+# ---------------------------------------------------------------- guard: never the real store
+# drive.py refuses a run whose clfl store is not inside its own /tmp tree (a real HOME/XDG here)
+G=/tmp/clfl-verify-$P-guard; mkdir -p "$G"
+printf '%s\n' "CLFL_BIN=$CLFL_BIN" "CLFL_EVIDENCE=$G/ev" "HOME=$HOME" "XDG_CONFIG_HOME=$HOME/.config" "XDG_STATE_HOME=$HOME/.local/state" "XDG_CACHE_HOME=$HOME/.cache" >"$G/env"
+ID=$P-guard
+out=$("$H/drive.py" "$P-guard" 00-guard --pipe -- whoami 2>&1); rc=$?
+check store-guard "[ $rc != 0 ] && grep -q 'refusing: HOME=' <<<\"\$out\" && [ ! -e '$G/ev/00-guard.txt' ]"
+rm -rf "$G"
+
 # ---------------------------------------------------------------- A: login, intent, tolerance, refusal
 start "$P-a"
 "$H/doctor.py" "$ID" >"$EV/doctor-0.txt" 2>&1
@@ -121,7 +130,9 @@ DENY=$(curl -s -o /dev/null -w '%{redirect_url}' "$(j 04c-headless .url)&deny=1"
 drive 04d-deny --pipe -- login "finish=$DENY"
 drive 04e-whoami --pipe -- whoami json
 check login-deny "[ $RC = 0 ] && [ \"\$(j 04d-deny .code)\" = consent_denied ] && j 04e-whoami '.scopes|join(\" \")' | grep -q cache_purge.write"
-drive 06-logout --pipe -- logout
+drive 06-logout-bare --pipe -- logout
+check login-logout-needs-yes "[ $RC = 11 ] && [ \"\$(j 06-logout-bare .code)\" = needs_yes ] && [ \$(srv 06-logout-bare revoke) = 0 ] && [ -f '$RUN/state/clfl/credentials.json' ]"
+drive 06-logout --pipe -- logout yes
 check login-logout "[ $RC = 0 ] && [ \$(srv 06-logout '\"revoke\", \"found\": true') = 2 ]"
 drive 07-whoami --pipe -- whoami json
 check login-logout-whoami "[ $RC = 3 ]"
