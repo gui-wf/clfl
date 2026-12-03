@@ -6,16 +6,20 @@
 <meta name="referrer" content="no-referrer">
 <title>clfl</title>
 <style>
-:root{color-scheme:light dark;--bg:#faf7f2;--fg:#2b2a28;--dim:#8c877e;--key:#e8590c;--box:#fff;--line:#e2dcd1}
-@media(prefers-color-scheme:dark){:root{--bg:#14151a;--fg:#e6e3dc;--dim:#8d8a96;--key:#ff8a3d;--box:#1b1d24;--line:#2c2f3a}}
+:root{color-scheme:light dark;--bg:#faf7f2;--fg:#2b2a28;--dim:#716b62;--key:#bf480a;--hi:#f2a516;--box:#fff;--line:#e2dcd1}
+@media(prefers-color-scheme:dark){:root{--bg:#14151a;--fg:#e6e3dc;--dim:#8d8a96;--key:#ff8a3d;--hi:#ffe2a8;--box:#1b1d24;--line:#2c2f3a}}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
+html{overflow-x:hidden}
 body{background:var(--bg);color:var(--fg);font:15px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,"DejaVu Sans Mono",monospace;display:grid;place-items:center;padding:24px}
-main{width:min(100%,440px)}
+main{width:min(100%,440px);min-width:0}
 pre{margin:0;font:inherit}
-.sky{position:relative;height:190px}
-.cloud{position:absolute;left:50%;top:0;margin-left:-15ch;color:var(--dim);line-height:1.25;animation:drift 2.4s cubic-bezier(.2,.7,.2,1) both,bob 6s ease-in-out 2.4s infinite}
-.key{position:absolute;left:50%;top:104px;margin-left:-1.5ch;color:var(--key);font-weight:700;opacity:0}
+.sky{padding-bottom:78px}
+.cloud{position:relative;width:max-content;margin:auto;animation:drift 2.4s cubic-bezier(.2,.7,.2,1) both,bob 6s ease-in-out 2.4s infinite}
+.cloud pre{position:relative;z-index:1;background:var(--bg);color:var(--dim);line-height:1.25;transform-origin:50% 100%;animation:puff 7s ease-in-out 2.4s infinite}
+pre b{color:#0000;background:linear-gradient(90deg,var(--key) 23%,var(--hi) 27%,var(--key) 31% 68%,var(--hi) 72%,#0000 75%) 0/400%;-webkit-background-clip:text;background-clip:text;animation:draw .9s ease-out 1.7s both,shim 8s 2.6s infinite}
+pre b+b{animation-delay:1.3s,2.6s}
+.key{position:absolute;z-index:0;left:50%;bottom:0;margin-left:-1.5ch;color:var(--key);font-weight:700;opacity:0}
 .ok .key{animation:fall 1.5s cubic-bezier(.5,0,.9,.6) 2.6s both}
 .no .key{animation:peek 2.6s ease-in-out 2.6s both}
 .no .cloud{animation:drift 2.4s cubic-bezier(.2,.7,.2,1) both,away 5s ease-in 5.4s both}
@@ -30,34 +34,38 @@ pre{margin:0;font:inherit}
 .note{margin:18px 2px 0;color:var(--dim);font-size:13px;animation:rise .8s ease-out 6.8s both}
 .ok .n,.no .y{display:none}
 @keyframes drift{from{transform:translateX(-46vw);opacity:0}to{transform:none;opacity:1}}
+@keyframes puff{50%{transform:scale(1.025,1.04)}}
+@keyframes draw{from{background-position:100%}to{background-position:60%}}
+@keyframes shim{0%,78%{background-position:60%}100%{background-position:0}}
 @keyframes bob{50%{transform:translateY(5px)}}
 @keyframes away{to{transform:translateX(60vw);opacity:0}}
-@keyframes fall{0%{opacity:0;transform:translateY(-14px) rotate(0)}15%{opacity:1}85%{opacity:1}100%{opacity:0;transform:translateY(120px) rotate(200deg)}}
-@keyframes peek{0%,100%{opacity:0;transform:translateY(-14px)}35%,60%{opacity:1;transform:translateY(12px)}}
+@keyframes fall{0%{opacity:0;transform:none}1%{opacity:1;transform:none}85%{opacity:1}100%{opacity:0;transform:translateY(120px) rotate(200deg)}}
+@keyframes peek{0%{opacity:0;transform:none}1%{opacity:1;transform:none}35%,60%{transform:translateY(17px)}90%{opacity:1;transform:none}100%{opacity:0}}
 @keyframes glow{0%{border-color:var(--key);box-shadow:0 0 0 4px #e8590c33}}
 @keyframes type{to{width:100%}}
 @keyframes blink{50%{opacity:0}}
 @keyframes rise{from{opacity:0;transform:translateY(6px)}}
-@media(prefers-reduced-motion:reduce){*{animation:none!important}.l{width:auto}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}.l{width:auto}.key{opacity:1;transform:translateY(26px)}.no .key{transform:translateY(17px)}}
+@media(max-width:420px){body{padding:12px}.term{padding:12px}.l{white-space:pre-wrap;width:auto;animation-name:rise}}
 </style>
 </head>
 <body class="{{state}}">
 <main>
 <div class="sky" aria-hidden="true">
-<pre class="cloud">              .-~~~-.
-    .-~-.  .-(       )-.
- .-(     `~'            )
-(                        '~-.
- '.                         )
-   `~-.__.-~~-.____.-~-.__.~'</pre>
-<span class="key">o-m</span>
+<div class="cloud"><pre>              .-'''-.
+      _    .'       '.
+   .-' '-.'           \__
+  /                 <b>,'</b>   '.
+ (    <b>.:-=========='</b>       )
+  '.____________________.'</pre>
+<span class="key">o-m</span></div>
 </div>
 <div class="term" role="status">
 <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
 <span class="l l1"><span class="d">$</span> clfl login</span>
 <span class="l l2 d">  asked the cloud for a key...</span>
 <span class="l l3 y">  one came down. <span class="k">o-m</span></span>
-<span class="l l3 n">  it kept the key this time.</span>
+<span class="l l3 n">  you said no, so no key.</span>
 <span class="l l4 y">  tucked it away safely. you are in.</span>
 <span class="l l4 n">  nothing was granted, nothing changed.</span>
 <span class="l l5"><span class="d">$</span> <span class="cur"></span></span>
