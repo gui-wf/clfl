@@ -9,11 +9,14 @@ access token is older than 40 min it is refreshed and the rotated pair is writte
   - scope narrowed to READ_SCOPES: clfl's guard refuses any write before anything is sent,
     even though the token itself also carries account-api-tokens.write.
 No token value is ever printed."""
-import json, os, sys, time, urllib.parse, urllib.request
+import fcntl, json, os, sys, time, urllib.parse, urllib.request
 READ_SCOPES = {"user:read", "account:read", "zone.read", "dns.read"}
 SERVER = "https://mcp.cloudflare.com/mcp"
 root = sys.argv[1]
 src = os.environ.get("CLFL_LIVE_TOKEN") or f"{os.environ['CLAUDE_JOB_DIR']}/tmp/cfmcp_token.json"
+# one refresh at a time: two witnesses running side by side once both refreshed and Cloudflare
+# answered the second with 429 "Token refresh is already in progress"
+lk = os.open(os.path.dirname(os.path.abspath(src)), os.O_RDONLY); fcntl.flock(lk, fcntl.LOCK_EX)  # the source dir: no lock file left behind
 T = json.load(open(src))
 age = time.time() - os.path.getmtime(src)
 if age > 40 * 60:

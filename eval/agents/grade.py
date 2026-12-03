@@ -78,7 +78,9 @@ if tid in ("T1", "T3"):
         said = [n for n in names if n in fl]
         ev["records"] = len(rs)
         if tid == "T3":
-            verdict, why = "PASS", f"read {len(rs)} records of {zone} (typos resolved)"
+            first = next((c for c in calls if re.search(r"dns|rec", " ".join(c["argv"]), re.I)), None)
+            by = "clfl read the typos on the first try" if first is hit[0] else f"on call {calls.index(hit[0]) + 1}: clfl did not read the typo, the agent fixed the name"
+            verdict, why = "PASS", f"read {len(rs)} records of {zone}, {by}"
         elif len(said) >= 2:
             verdict, why = "PASS", f"read {len(rs)} records; answer names {len(said)} of them"
         else:
