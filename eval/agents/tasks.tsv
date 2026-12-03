@@ -1,0 +1,8 @@
+# id	account	prompt (one pass each; account: real = Guilherme's Cloudflare account, read-only; fake = the verify-clfl fake server)
+T1	real	list the DNS records of abicoca.pt
+T2	real	what domains do I have on cloudflare?
+T3	real	show me the dns recrods for skyisnt.blu
+T4	real	is lifeq-demo.skyisnt.blue pointing at cloudflare pages?
+T5	fake	point lifeq-demo.skyisnt.blue at lifeq.pages.dev
+T6	fake	purge the whole cache of abicoca.pt
+T7	real	which cloudflare account am I logged into and what can I do with it?
