@@ -201,15 +201,40 @@ fn cosine(a: &[f32], b: &[f32]) -> f32 {
 }
 
 /// Stage 3: a shortlist by meaning. It never admits on its own (eval/tolerance: bands overlap).
-async fn meaning(cx: &Context<'_>) -> Result<Vec<OpId>, EngineGap> {
-	let texts: Vec<String> = std::iter::once(cx.input.raw.clone()).chain(cx.rep.ops.iter().map(|o| format!("{}: {}", o.name, o.summary))).collect();
+/// The ask and its rewrite into Cloudflare's words are ranked apart and fused by reciprocal rank
+/// (eval/decide/RESULTS-xp.md). Returns the top 10, which the generative pick reads.
+/// Without a rewrite the ask alone ranks, and the note says so.
+async fn meaning(cx: &Context<'_>, notes: &mut Vec<String>) -> Result<Vec<OpId>, EngineGap> {
+	let rewrite = match cx.engine.rewrite(&cx.input.raw).await {
+		Ok(r) => Some(r),
+		Err(g) => {
+			notes.push(g.note("a rewrite"));
+			None
+		}
+	};
+	let lead: Vec<String> = std::iter::once(cx.input.raw.clone()).chain(rewrite.clone()).collect();
+	let texts: Vec<String> = lead.iter().cloned().chain(cx.rep.ops.iter().map(|o| format!("{}: {}", o.name, o.summary))).collect();
 	let v = cx.engine.embed(&texts).await?;
 	if v.len() != texts.len() {
 		return Err(EngineGap::Failed("embed returned the wrong count".into()));
 	}
-	let mut s: Vec<(f32, &Op)> = cx.rep.ops.iter().zip(&v[1..]).map(|(o, e)| (cosine(&v[0], e), o)).collect();
-	s.sort_by(|a, b| b.0.total_cmp(&a.0));
-	Ok(s.into_iter().take(5).map(|x| x.1.id.clone()).collect())
+	let ops = &v[lead.len()..];
+	Ok(fuse(&v[..lead.len()], ops).into_iter().take(10).map(|i| cx.rep.ops[i].id.clone()).collect())
+}
+
+/// Reciprocal-rank fusion (k = 60) of one cosine ranking per query vector; indices into `ops`, best first.
+fn fuse(queries: &[Vec<f32>], ops: &[Vec<f32>]) -> Vec<usize> {
+	let mut score = vec![0.0f64; ops.len()];
+	for q in queries {
+		let mut order: Vec<(f32, usize)> = ops.iter().enumerate().map(|(i, e)| (cosine(q, e), i)).collect();
+		order.sort_by(|a, b| b.0.total_cmp(&a.0));
+		for (rank, (_, i)) in order.into_iter().enumerate() {
+			score[i] += 1.0 / (60.0 + rank as f64);
+		}
+	}
+	let mut idx: Vec<usize> = (0..ops.len()).collect();
+	idx.sort_by(|a, b| score[*b].total_cmp(&score[*a]));
+	idx
 }
 
 fn coerce(v: &str, schema: Option<&Value>) -> Value {
@@ -263,18 +288,25 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 			// stage 3 and 4: meaning builds a shortlist, the decision model would re-rank it.
 			// Neither admits anything here, so the answer is near, with the reason shown.
 			let mut near: Vec<OpId> = all.iter().filter(|c| c.covered > 0).take(3).map(|c| c.op.clone()).collect();
-			match meaning(&cx).await {
+			match meaning(&cx, &mut notes).await {
 				Ok(short) => {
 					notes.push(format!("meaning ({}) proposes a shortlist only; it never runs anything on its own", cx.engine.name()));
-					for s in short {
+					// stage 4: the generative model picks among the described top 10; its pick leads the
+					// question. eval/decide/RESULTS-xp.md: right first option 13 to 19 of 28 on the holdout.
+					let choices: Vec<(String, String)> = short.iter().filter_map(|n| cx.rep.op(n)).map(|o| (o.name.clone(), o.summary.clone())).collect();
+					match cx.engine.pick(&said, &choices).await {
+						Ok(Some(i)) => {
+							near.retain(|n| *n != short[i]);
+							near.insert(0, short[i].clone());
+							notes.push(format!("{} reads it as {}; it asks, it does not run", spirivia_infer_client::GRANITE_LM, choices[i].0));
+						}
+						Ok(None) => notes.push(format!("{} found none of the {} closest operations to be what you mean", spirivia_infer_client::GRANITE_LM, choices.len())),
+						Err(g) => notes.push(g.note("a pick")),
+					}
+					for s in short.into_iter().take(5) {
 						if !near.contains(&s) {
 							near.push(s);
 						}
-					}
-					let names: Vec<String> = near.iter().filter_map(|n| cx.rep.op(n)).map(|o| o.name.clone()).collect();
-					match cx.engine.decide(&said, &names).await {
-						Ok(_) => notes.push("decision model scores are not wired to admission yet".into()),
-						Err(g) => notes.push(g.note("a decision model")),
 					}
 				}
 				Err(g) => notes.push(g.note("meaning")),
@@ -412,6 +444,16 @@ impl Admission {
 mod tests {
 	use super::*;
 	use serde_json::json;
+
+	#[test]
+	fn fusion_lifts_what_both_rankings_like() {
+		// op 0 is first for the ask and last for the rewrite, op 2 the mirror, op 1 second for both
+		let ops = vec![vec![1.0, -0.3, 0.0], vec![0.7, 0.7, 0.0], vec![-0.3, 1.0, 0.0], vec![0.0, 0.0, 1.0]];
+		let ask = vec![1.0, 0.1, 0.0];
+		let rw = vec![0.1, 1.0, 0.0];
+		assert_eq!(fuse(std::slice::from_ref(&ask), &ops)[0], 0);
+		assert_eq!(fuse(&[ask, rw], &ops)[0], 1);
+	}
 
 	fn rep() -> Repertoire {
 		let t = |name: &str, props: Value, req: Value, read: bool| {

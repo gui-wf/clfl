@@ -33,7 +33,17 @@ pub trait Engine {
 	/// (eval/tolerance), so there is nothing for it to check.
 	#[allow(dead_code)]
 	fn entails(&self, premise: &str, hypothesis: &str) -> impl Future<Output = Result<f32, EngineGap>>;
+	/// The pointer-head decision model (Strands Decider). Not called: gpud has no `decide` op (open
+	/// question 7). When it lands, a meaning read may auto-run only when its bare-option pick is at
+	/// `decide_read_min` and agrees with `pick` (eval/decide/RESULTS-xp.md: 0 wrong over 148 asks).
+	#[allow(dead_code)]
 	fn decide(&self, state: &str, choices: &[String]) -> impl Future<Output = Result<Vec<f32>, EngineGap>>;
+	/// The generative model picks one of `choices` (option, description), or none (`Ok(None)`). It orders
+	/// the question and never admits: it has no calibrated confidence (eval/decide/RESULTS-xp.md).
+	fn pick(&self, said: &str, choices: &[(String, String)]) -> impl Future<Output = Result<Option<usize>, EngineGap>>;
+	/// The ask rewritten into Cloudflare's own words (verb + noun), for the meaning shortlist only.
+	/// It never selects anything itself (eval/decide/RESULTS-xp.md).
+	fn rewrite(&self, said: &str) -> impl Future<Output = Result<String, EngineGap>>;
 	/// Fill a JSON object under `schema`. Returns the value and the model that made it. The core
 	/// validates it; nothing generated is ever run without the Guard.
 	fn generate(&self, prompt: &str, schema: &Value) -> impl Future<Output = Result<(Value, String), EngineGap>>;
@@ -68,6 +78,24 @@ impl AnyEngine {
 	}
 }
 
+/// The rewrite prompt measured in eval/decide/run_xp.py (prompt 2). Prompt 1 also offered "none" and the
+/// model said it for 59 of 94 answerable asks, so this one always rewrites. The examples avoid every eval label.
+const REWRITE_SYS: &str = "You map a request to the Cloudflare API operation it most likely means. Answer with one short operation summary in English, in Cloudflare's own words (verb + Cloudflare noun), nothing else.";
+const REWRITE_SHOTS: [(&str, &str); 3] = [
+	("show my spectrum apps", "List Spectrum applications"),
+	("apaga a regra de limite de pedidos", "Delete a rate limit"),
+	("kick the stale origin certificate", "Revoke Origin CA certificate"),
+];
+
+/// The pick prompt measured as `gp10` in eval/decide/run_xp.py.
+const PICK_SYS: &str = "A user asked for something in the Cloudflare API. Below are numbered options. Answer with the number of the option the request means, or 0 if none of them is what they mean. Answer with the number only.";
+
+/// The option a pick reply names: the digits of its first word, 1-based; 0, out of range or no number is none.
+pub fn read_pick(text: &str, n: usize) -> Option<usize> {
+	let digits: String = text.split_whitespace().next()?.chars().filter(char::is_ascii_digit).collect();
+	digits.parse::<usize>().ok().filter(|&k| k >= 1 && k <= n).map(|k| k - 1)
+}
+
 /// The first JSON object in a model's text.
 pub fn first_object(text: &str) -> Option<Value> {
 	let start = text.find('{')?;
@@ -99,6 +127,38 @@ impl Engine for AnyEngine {
 			// proposed on spirivia, not built (open question 7)
 			AnyEngine::Spirivia { .. } => Err(EngineGap::NoOp("decide")),
 		}
+	}
+	async fn rewrite(&self, said: &str) -> Result<String, EngineGap> {
+		let mut msgs = vec![gpud::Message::new("system", REWRITE_SYS)];
+		for (u, a) in REWRITE_SHOTS {
+			msgs.push(gpud::Message::new("user", u));
+			msgs.push(gpud::Message::new("assistant", a));
+		}
+		msgs.push(gpud::Message::new("user", said));
+		let text = self
+			.with_client(move |c| {
+				let mut req = gpud::GenerateRequest::chat(gpud::GRANITE_LM, msgs);
+				req.max_tokens = 24;
+				req.temperature = 0.0;
+				req.stop = vec!["\n".into()];
+				c.generate(&req, "clfl-rewrite").map(|r| r.out.text)
+			})
+			.await?;
+		let t = text.trim().trim_matches(|c: char| c == '.' || c == '"' || c == '\'').to_string();
+		if t.is_empty() { Err(EngineGap::Failed("the model returned no rewrite".into())) } else { Ok(t) }
+	}
+	async fn pick(&self, said: &str, choices: &[(String, String)]) -> Result<Option<usize>, EngineGap> {
+		let list: String = choices.iter().enumerate().map(|(i, (o, d))| format!("\n{}. {o} - {d}", i + 1)).collect();
+		let user = format!("Request: {said}\n\nOptions:\n0. none of these{list}");
+		let text = self
+			.with_client(move |c| {
+				let mut req = gpud::GenerateRequest::chat(gpud::GRANITE_LM, vec![gpud::Message::new("system", PICK_SYS), gpud::Message::new("user", &user)]);
+				req.max_tokens = 8;
+				req.temperature = 0.0;
+				c.generate(&req, "clfl-pick").map(|r| r.out.text)
+			})
+			.await?;
+		Ok(read_pick(&text, choices.len()))
 	}
 	async fn generate(&self, prompt: &str, schema: &Value) -> Result<(Value, String), EngineGap> {
 		let sys = format!(
@@ -134,7 +194,17 @@ mod tests {
 		let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
 		assert!(matches!(rt.block_on(e.decide("x", &["a".into()])), Err(EngineGap::NoEngine)));
 		assert!(matches!(rt.block_on(e.embed(&["a".into()])), Err(EngineGap::NoEngine)));
+		assert!(matches!(rt.block_on(e.rewrite("x")), Err(EngineGap::NoEngine)));
+		assert!(matches!(rt.block_on(e.pick("x", &[("a".into(), "b".into())])), Err(EngineGap::NoEngine)));
 		assert_eq!(EngineGap::NoEngine.note("meaning"), "did not try meaning (no engine)");
+	}
+	#[test]
+	fn pick_reads_the_first_number() {
+		assert_eq!(read_pick("3", 10), Some(2));
+		assert_eq!(read_pick("3.", 10), Some(2));
+		assert_eq!(read_pick("0", 10), None);
+		assert_eq!(read_pick("11", 10), None);
+		assert_eq!(read_pick("none", 10), None);
 	}
 	#[test]
 	fn first_object_skips_prose() {

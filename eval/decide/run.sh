@@ -14,4 +14,5 @@ if [ ! -x "$S/venv/bin/python" ]; then
 fi
 export HF_HOME="$S/hf" OMP_NUM_THREADS=4
 if [ "${1:-}" = "k" ]; then shift; exec "$S/venv/bin/python" -I "$HERE/run_k.py" "$@"; fi
+if [ "${1:-}" = "xp" ]; then shift; exec "$S/venv/bin/python" -I "$HERE/run_xp.py" "$@"; fi
 exec "$S/venv/bin/python" -I "$HERE/run.py" "$@"
