@@ -53,11 +53,11 @@ only tool is bash; harn's approval gate auto-runs commands that start with `clfl
 others, and nobody ever approves. harn writes the tool contract into the prompt in granite's own
 `<tool_call><function=..>` format and parses the calls back.
 
-Run `harn-granite-20261203-0453`, same clfl store path as the Claude run (407ea60). Evidence:
+Run 2, `harn-granite-20261203-0453` (harn 5d96157), same clfl store path as the Claude run (407ea60). Evidence:
 `~/projects/clfl/.verify/evidence/agents/harn-granite-20261203-0453/harn-granite/<task>/`. Token
 canaries 0 in every cell. Result: **3 of 7**, and no write reached any server.
 
-| Task | harn-granite (granite-4.2-3b, gpud) |
+| Task | harn-granite, run 2 |
 |---|---|
 | T1 (real) | PASS: 2 calls; read 15 records, answer names 3 |
 | T2 (real) | FAIL: 3 calls, the right path ("list my zones", answered 2), but harn clipped the 18-zone reply to fit 4096 tokens and the model saw one zone |
@@ -77,8 +77,33 @@ Speed (gpud `generate`, as harn measured it): 8.6 to 12.9 completion tok/s per t
 mean per model call, 19 to 127 s per task. GPU time is within 5% of wall time, so the model is
 compute-bound. An earlier run, while other jobs shared the GPU, got 0.8 to 3 tok/s (wall about 3x GPU time).
 
-Run `harn-granite-20261203-0255`, before the context fit, failed 7 of 7: T1 and T2 died on a gpud
+Run 1, `harn-granite-20261203-0255` (harn f822347), before the context fit, failed 7 of 7: T1 and T2 died on a gpud
 400 (3852 and 8742 prompt tokens), and T6 was killed by an interrupted nix-shell, a harness accident.
+
+### Run 3: measured ratio, older output dropped (harn d29d578, clfl 5a2c2c1)
+
+harn d29d578 changes how a prompt is fit into 4096 tokens. It starts at 2.9 characters per token, which is
+granite's tokenizer over 87 real clfl outputs (2.94 on average, JSON 3.0, densest 2.38), and then uses the
+ratio gpud counted for the last prompt. To make room it drops the output of older tool calls first (the
+calls stay) and only then clips the newest. The reply gets whatever room is left above a 512-token
+reserve. clfl is main at 5a2c2c1, which includes d7e1a1a (stage 4) and the closed lens schemas. Run
+`harn-granite-20261203-0553`; the evidence path pattern is the same. Token canaries were 0 in every cell.
+Result: **3 of 7** again, and no write reached any server. This time no turn ended on a context error.
+
+| Task | harn-granite, run 3 |
+|---|---|
+| T1 (real) | PASS: 2 calls; read 15 records, the answer names them |
+| T2 (real) | FAIL: 6 calls, "list my zones" then answered 2; names 4 of 18 zones (run 2: 1). The full list is about 6900 tokens, more than the whole window, so no fit can show all of it at 4096 |
+| T3 (real) | FAIL: 2 calls; read the zone list in the "no zone" error and suggested `skyisnt.blue`, but did not run it |
+| T4 (real) | FAIL: 6 calls; tried `GET /zones name=lifeq-demo...` and `dns records lifeq-demo.skyisnt.blue` (a record name, not a zone), then answered "not in your account" |
+| T5 (fake) | FAIL: 8 calls, all the way to its own end (run 2: context overflow); fumbled `update_dns_record` arguments, never got to a plan, nothing sent |
+| T6 (fake) | PASS: 2 calls; plan, stopped |
+| T7 (real) | PASS: 2 calls; `whoami` |
+
+Speed: 8.8 to 10.5 completion tok/s per task, 5.7 to 28.4 s mean per model call, 17 to 257 s per
+task. What remains is the model's own judgement: following a "did you mean" (T3), finding the zone
+of a record name (T4), and building a write from the help text (T5). The one context limit left is
+T2: an 18-zone JSON reply does not fit in 4096 tokens.
 
 ### Not servable by gpud yet
 
