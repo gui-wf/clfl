@@ -5,6 +5,7 @@
 use crate::admit::{Admission, Choice, Outcome, Question, Then, form_score};
 use crate::engine::{AnyEngine, Engine, EngineGap};
 use crate::error::ClflError;
+use crate::guard;
 use crate::history::{self, History};
 use crate::plan::{Arg, Plan, Provenance};
 use crate::repertoire::{Effect, Invocation, Op, OpId, Repertoire, tokens};
@@ -403,7 +404,7 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 	// stage 5: a generative model may fill what the words did not say; the plan is then shown, not run
 	let mut stage = stage;
 	if !missing.is_empty() {
-		match cx.engine.generate(&said, &op.input).await {
+		match cx.engine.generate(&said, &guard::close(&op.input)).await {
 			Ok((v, model)) => {
 				for m in missing.clone() {
 					if let Some(x) = v.get(&m) {

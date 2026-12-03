@@ -4,7 +4,7 @@
   "notes": [
     "2026-12-01 [V]: the server offers code-mode tools (docs, search, execute; whoami and submit_feedback added the same evening). search runs JS over the OpenAPI spec as `spec`; execute runs JS with `cloudflare.request`.",
     "2026-12-01 [V]: account-api-tokens.write lets execute mint a broader API token inside the sandbox, so it is escalating.",
-    "2026-12-03 [V]: search caps one reply at about 6000 tokens and appends \"--- TRUNCATED ---\"; the whole spec (3820 operations) came back as the first 112. search takes truncate: false; the catalog is one call returning [method, path, summary] per operation (about 450 kB, 0.8 s), cached for a day. x-api-token-group is not read: no scope rule uses it yet.",
+    "2026-12-03 [V]: search caps one reply at about 6000 tokens and appends \"--- TRUNCATED ---\"; the whole spec (3820 operations) came back as the first 112. search takes truncate: false; the catalog is one call returning [method, path, summary, query params, top-level body fields] per operation (about 450 kB, 0.8 s), cached for a day. x-api-token-group is not read: no scope rule uses it yet.",
     "2026-12-03 [V]: the API takes a zone id, not a name, in /zones/{zone_id}; the invoke program looks a name up with GET /zones?name= first (one extra read).",
     "2026-12-02 [U]: the catalog program and the invoke template below have not been run against the live server by clfl; the refusal sentence is from the 1 Dec probe (open question 3).",
     "[U]: no rule yet maps x-api-token-group to a scope (open question 1), so needs stay unknown until a refusal names the scope."
@@ -14,7 +14,7 @@
     "arg": "code",
     "ttl": 86400,
     "args": { "truncate": false },
-    "program": "async () => { const out = []; for (const [path, item] of Object.entries(spec.paths)) { for (const [m, op] of Object.entries(item)) { if (![\"get\", \"post\", \"put\", \"patch\", \"delete\", \"head\"].includes(m)) continue; out.push([m.toUpperCase(), path, (op && op.summary) || \"\"]); } } return out; }"
+    "program": "async () => { const out = []; for (const [path, item] of Object.entries(spec.paths)) { for (const [m, op] of Object.entries(item)) { if (![\"get\", \"post\", \"put\", \"patch\", \"delete\", \"head\"].includes(m)) continue; const ty = (x) => (x && typeof x.type === \"string\" ? x.type : \"string\"); const q = {}; for (const pr of [...(item.parameters || []), ...((op && op.parameters) || [])]) { if (pr && pr.in === \"query\" && pr.name) q[pr.name] = ty(pr.schema); } const js = op && op.requestBody && op.requestBody.content && op.requestBody.content[\"application/json\"]; const bs = js && js.schema; const b = {}; const walk = (x, d) => { if (!x || d > 4) return; for (const [k, v] of Object.entries(x.properties || {})) if (!(k in b)) b[k] = ty(v); for (const y of [...(x.allOf || []), ...(x.oneOf || []), ...(x.anyOf || [])]) walk(y, d + 1); }; walk(bs, 0); out.push([m.toUpperCase(), path, (op && op.summary) || \"\", q, b]); } } return out; }"
   },
   "invoke": {
     "id": "cloudflare-request",

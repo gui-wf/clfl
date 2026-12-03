@@ -5,7 +5,7 @@ use crate::auth::{Grant, Scope};
 use crate::plan::Plan;
 use crate::repertoire::{Invocation, OpId, Repertoire};
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::collections::BTreeSet;
 
 pub struct Checked(Plan);
@@ -34,6 +34,54 @@ impl Problem {
 			Problem::NeedsScope { scopes } => format!("needs {}", scopes.iter().cloned().collect::<Vec<_>>().join(" ")),
 			Problem::Escalating { scope } => format!("{scope} grants more than itself; name it yourself to ask for it"),
 			Problem::Stale { op } => format!("operation {op} is no longer offered"),
+		}
+	}
+}
+
+/// The schema as handed to a model: every object closed. An object without `properties` gets an
+/// empty set and every object gets `additionalProperties: false`, so a constrained decoder can only
+/// write declared fields, and `validate` refuses the same undeclared keys.
+pub fn close(schema: &Value) -> Value {
+	match schema {
+		Value::Object(o) => {
+			let mut c: serde_json::Map<String, Value> = o.iter().map(|(k, v)| (k.clone(), if k == "properties" { v.clone() } else { close(v) })).collect();
+			if let Some(Value::Object(ps)) = o.get("properties") {
+				c.insert("properties".into(), Value::Object(ps.iter().map(|(k, v)| (k.clone(), close(v))).collect()));
+			}
+			let is_obj = o.get("type").is_some_and(|t| t == "object" || t.as_array().is_some_and(|a| a.iter().any(|x| x == "object"))) || o.contains_key("properties");
+			if is_obj {
+				c.entry("properties").or_insert_with(|| json!({}));
+				c.insert("additionalProperties".into(), Value::Bool(false));
+			}
+			Value::Object(c)
+		}
+		Value::Array(a) => Value::Array(a.iter().map(close).collect()),
+		x => x.clone(),
+	}
+}
+
+/// JSON pointers of objects in a schema that a model could fill with keys of its own choosing.
+#[cfg(test)]
+pub fn open_objects(schema: &Value, at: &str, out: &mut Vec<String>) {
+	if let Value::Object(o) = schema {
+		let is_obj = o.get("type").is_some_and(|t| t == "object" || t.as_array().is_some_and(|a| a.iter().any(|x| x == "object"))) || o.contains_key("properties");
+		if is_obj && (o.get("additionalProperties") != Some(&Value::Bool(false)) || !o.contains_key("properties")) {
+			out.push(if at.is_empty() { "/".into() } else { at.into() });
+		}
+		for (k, v) in o {
+			if k == "properties" {
+				if let Value::Object(ps) = v {
+					for (p, s) in ps {
+						open_objects(s, &format!("{at}/properties/{p}"), out);
+					}
+				}
+			} else {
+				open_objects(v, &format!("{at}/{k}"), out);
+			}
+		}
+	} else if let Value::Array(a) = schema {
+		for (i, v) in a.iter().enumerate() {
+			open_objects(v, &format!("{at}/{i}"), out);
 		}
 	}
 }
@@ -173,7 +221,23 @@ pub fn check(p: Plan, rep: &Repertoire, grant: &Grant, escalating: &BTreeSet<Sco
 #[cfg(test)]
 mod tests {
 	use super::*;
-	use serde_json::json;
+
+	#[test]
+	fn no_open_object_reaches_the_model() {
+		// an MCP tool schema as servers send it: open root, open nested object, object in an array
+		let open = json!({"type": "object", "properties": {"zone": {"type": "string"}, "query": {"type": "object"},
+			"tags": {"type": "array", "items": {"type": "object"}}, "meta": {"type": ["object", "null"], "properties": {"a": {"type": "string"}}, "additionalProperties": true}}});
+		let mut before = Vec::new();
+		open_objects(&open, "", &mut before);
+		assert_eq!(before.len(), 4, "{before:?}");
+		let mut after = Vec::new();
+		open_objects(&close(&open), "", &mut after);
+		assert!(after.is_empty(), "{after:?}");
+		// closing is what validate enforces: an invented key is refused
+		let mut p = Vec::new();
+		validate(&json!({"query": {"junk": 1}}), &close(&open), "", 0, &mut p);
+		assert!(p.iter().any(|x| x.text().contains("junk is not a field")), "{p:?}");
+	}
 
 	#[test]
 	fn path_guard_table() {

@@ -145,8 +145,18 @@ fn ops_from_catalog(l: &Lens, cat: &[Value]) -> Vec<Op> {
 			for p in &params {
 				props.insert(p.clone(), json!({"type": "string"}));
 			}
-			props.insert("query".into(), json!({"type": "object"}));
-			props.insert("body".into(), json!({"type": "object"}));
+			// query and body are closed objects of the operation's declared fields: an open object
+			// lets a constrained decoder write invented keys until max tokens
+			for part in ["query", "body"] {
+				let fields: serde_json::Map<String, Value> = e
+					.get(part)
+					.and_then(Value::as_object)
+					.map(|m| m.iter().map(|(k, t)| (k.clone(), json!({"type": t.as_str().unwrap_or("string")}))).collect())
+					.unwrap_or_default();
+				if !fields.is_empty() {
+					props.insert(part.into(), json!({"type": "object", "properties": fields, "additionalProperties": false}));
+				}
+			}
 			let mut words = tokens(&summary);
 			for seg in path.split('/').filter(|s| !s.starts_with('{')) {
 				words.extend(tokens(seg));
@@ -161,7 +171,7 @@ fn ops_from_catalog(l: &Lens, cat: &[Value]) -> Vec<Op> {
 				name: format!("{method} {path}"),
 				summary,
 				words,
-				input: json!({"type": "object", "properties": props, "required": params}),
+				input: json!({"type": "object", "properties": props, "required": params, "additionalProperties": false}),
 				effect: if method == "GET" || method == "HEAD" { Effect::Read } else { Effect::Write },
 				needs,
 				via: Invocation::Lens { tool: inv.tool.clone(), program: inv.id.clone(), method, path },
@@ -170,11 +180,13 @@ fn ops_from_catalog(l: &Lens, cat: &[Value]) -> Vec<Op> {
 		.collect()
 }
 
-/// One catalog entry as an object; `[method, path, summary]` is the compact form.
+/// One catalog entry as an object; `[method, path, summary, query, body]` is the compact form, where
+/// query and body map each declared field name to its JSON type.
 fn entry(e: &Value) -> Option<Value> {
 	match e {
 		Value::Object(_) => Some(e.clone()),
-		Value::Array(a) => Some(json!({"method": a.first()?, "path": a.get(1)?, "summary": a.get(2).cloned().unwrap_or(Value::Null)})),
+		Value::Array(a) => Some(json!({"method": a.first()?, "path": a.get(1)?, "summary": a.get(2).cloned().unwrap_or(Value::Null),
+			"query": a.get(3).cloned().unwrap_or(Value::Null), "body": a.get(4).cloned().unwrap_or(Value::Null)})),
 		_ => None,
 	}
 }
@@ -267,6 +279,23 @@ mod tests {
 		assert_eq!(effect_of_tool(&json!({"annotations": {"readOnlyHint": false}})), Effect::Write);
 		assert_eq!(effect_of_tool(&json!({})), Effect::Unknown);
 		assert!(Effect::Unknown.writes());
+	}
+	#[test]
+	fn catalog_ops_are_closed_with_their_real_fields() {
+		let l = lens::find("https://mcp.cloudflare.com/mcp", std::path::Path::new("/nonexistent")).unwrap();
+		let e = entry(&json!(["GET", "/zones", "List Zones", {"name": "string", "page": "number"}, {}])).unwrap();
+		let ops = ops_from_catalog(&l, &[e, json!({"method": "POST", "path": "/zones/{zone_id}/purge_cache", "summary": "Purge"})]);
+		for op in &ops {
+			let mut open = Vec::new();
+			crate::guard::open_objects(&crate::guard::close(&op.input), "", &mut open);
+			assert!(open.is_empty(), "{}: {open:?}", op.name);
+			let mut raw = Vec::new();
+			crate::guard::open_objects(&op.input, "", &mut raw);
+			assert!(raw.is_empty(), "{} is open before close: {raw:?}", op.name);
+		}
+		assert_eq!(ops[0].input["properties"]["query"]["properties"]["name"]["type"], "string");
+		assert_eq!(ops[0].input["properties"]["query"]["additionalProperties"], false);
+		assert!(ops[1].input["properties"].get("body").is_none(), "no declared body fields, no body");
 	}
 	#[test]
 	fn catalog_ops_from_a_lens() {
