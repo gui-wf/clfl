@@ -37,6 +37,33 @@ use std::collections::{BTreeMap, BTreeSet};
 use store::Store;
 use words::{Command, Opts};
 
+const HELP: &str = "\
+clfl: say what you want done on your Cloudflare account, in your own words.
+
+  clfl <words>                 e.g. clfl list my zones / clfl dns records abicoca.pt
+                               / clfl purge cache abicoca.pt
+  clfl <words> dry             show the plan only; nothing is sent (also: dry run, -n, --dry-run)
+  clfl run <plan> yes          run a proposed plan (a write); clfl run <plan> undo yes reverts it
+  clfl show <plan>             a saved plan and what happened to it
+  clfl answer <question> <n>   pick choice n of a question clfl asked
+  clfl no <words>              that reading was wrong; say what you meant
+  clfl GET /zones              the exact API form, no guessing
+  clfl tools                   every operation the server offers
+  clfl whoami                  who you are logged in as, and your scopes
+  clfl login [scopes] | logout | server [url]
+
+Reads run at once and say how your words were read. Writes never run on their own: they come
+back as a plan (exit 11) with its checks and undo. Only `clfl run <plan> yes` runs it. If you are
+an agent acting for a person, show them the plan and run it only on their yes.
+
+Typos and other spellings are fine (\"dns recrods skyisnt.blu\"); clfl echoes how it read them.
+On a terminal clfl prints lines for a person; on a pipe (or with json) one JSON document per reply,
+and the \"next\" field is the command that moves forward.
+
+Exit codes: 0 done, 2 usage or no match (see \"near\"), 3 needs consent (login), 4 refused by
+the server, 5 network, 10 question pending, 11 plan proposed and not run.
+";
+
 struct App {
 	st: Store,
 	o: Opts,
@@ -49,6 +76,11 @@ struct App {
 fn main() {
 	let argv: Vec<String> = std::env::args().skip(1).collect();
 	let (cmd, o) = words::parse(&argv);
+	if cmd == Command::Help {
+		// plain text on a pipe too: it is read once, by a person or an agent, before any JSON
+		print!("{HELP}");
+		std::process::exit(0);
+	}
 	let json = o.json || !render::stdout_tty();
 	let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().expect("runtime");
 	let reply = rt.block_on(async {
@@ -95,6 +127,7 @@ enum Consented {
 impl App {
 	async fn dispatch(&mut self, cmd: Command) -> Result<Reply, ClflError> {
 		match cmd {
+			Command::Help => Ok(Reply::new(Code::Done, json!({"kind": "help", "text": HELP}), HELP)),
 			Command::Empty => Err(ClflError::usage("say what you want done, for example: clfl list my zones").next("clfl list my zones")),
 			Command::Server(None) => Ok(Reply::new(Code::Done, json!({"kind": "server", "url": self.st.server()}), format!("server: {}", self.st.server()))),
 			Command::Server(Some(u)) => self.server(&u),

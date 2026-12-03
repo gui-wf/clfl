@@ -34,8 +34,13 @@ pub struct CatalogSpec {
 	/// The tool to call, and the name of its program argument.
 	pub tool: String,
 	pub arg: String,
-	/// Constant program text that returns `[{method, path, summary, group}]`.
+	/// Constant program text that returns `[{method, path, summary, group}]`. With `page` set, the
+	/// text has `__OFFSET__` and `__LIMIT__` slots and returns `{total, entries}` for that slice,
+	/// entries as objects or as `[method, path, summary]`: a code-mode server caps one reply
+	/// (Cloudflare: about 6000 tokens, then "--- TRUNCATED ---"), so the catalog comes in pages.
 	pub program: String,
+	#[serde(default)]
+	pub page: Option<usize>,
 	/// Seconds a fetched catalog is reused before it is read again.
 	#[serde(default = "default_ttl")]
 	pub ttl: u64,

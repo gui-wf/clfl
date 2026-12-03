@@ -20,6 +20,7 @@ pub struct Opts {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Command {
 	Empty,
+	Help,
 	Server(Option<String>),
 	Login { scopes: Vec<String>, finish: Option<String> },
 	Logout,
@@ -106,6 +107,7 @@ pub fn parse(argv: &[String]) -> (Command, Opts) {
 	let Some(head) = w.first() else { return (Command::Empty, o) };
 	let tail: Vec<String> = w[1..].to_vec();
 	let cmd = match head.to_lowercase().as_str() {
+		"help" | "--help" | "-h" | "-?" | "usage" if tail.is_empty() => Command::Help,
 		"server" => Command::Server(tail.first().cloned()),
 		"login" => {
 			let finish = tail.iter().find_map(|x| x.strip_prefix("finish=").map(String::from));
@@ -150,6 +152,9 @@ mod tests {
 		assert!(p("run p1a2 yes").1.yes);
 		assert_eq!(p("GET /zones").0, Command::Method { method: "GET".into(), path: "/zones".into(), rest: vec![] });
 		assert!(matches!(p("get my zones").0, Command::Intent { .. }));
+		assert_eq!(p("--help").0, Command::Help);
+		assert_eq!(p("-h").0, Command::Help);
+		assert!(matches!(p("help me list zones").0, Command::Intent { .. }));
 		assert!(matches!(p("show dns entries abicoca.pt").0, Command::Intent { .. }));
 		assert_eq!(p("login finish=http://x/cb?code=1").0, Command::Login { scopes: vec![], finish: Some("http://x/cb?code=1".into()) });
 	}

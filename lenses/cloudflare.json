@@ -4,20 +4,23 @@
   "notes": [
     "2026-12-01 [V]: the server offers code-mode tools (docs, search, execute; whoami and submit_feedback added the same evening). search runs JS over the OpenAPI spec as `spec`; execute runs JS with `cloudflare.request`.",
     "2026-12-01 [V]: account-api-tokens.write lets execute mint a broader API token inside the sandbox, so it is escalating.",
+    "2026-12-03 [V]: search caps one reply at about 6000 tokens and appends \"--- TRUNCATED ---\"; the whole spec (3820 operations) came back as the first 112. The catalog is read in pages of 200 [method, path, summary] (about 20 kB each, 20 calls), and cached for a day. x-api-token-group is not read: no scope rule uses it yet.",
+    "2026-12-03 [V]: the API takes a zone id, not a name, in /zones/{zone_id}; the invoke program looks a name up with GET /zones?name= first (one extra read).",
     "2026-12-02 [U]: the catalog program and the invoke template below have not been run against the live server by clfl; the refusal sentence is from the 1 Dec probe (open question 3).",
     "[U]: no rule yet maps x-api-token-group to a scope (open question 1), so needs stay unknown until a refusal names the scope."
   ],
   "catalog": {
     "tool": "search",
     "arg": "code",
-    "ttl": 3600,
-    "program": "async () => { const out = []; for (const [path, item] of Object.entries(spec.paths)) { for (const [m, op] of Object.entries(item)) { if (![\"get\", \"post\", \"put\", \"patch\", \"delete\", \"head\"].includes(m)) continue; out.push({ method: m.toUpperCase(), path: path, summary: (op && op.summary) || \"\", group: (op && op[\"x-api-token-group\"]) || null }); } } return out; }"
+    "ttl": 86400,
+    "page": 200,
+    "program": "async () => { const out = []; for (const [path, item] of Object.entries(spec.paths)) { for (const [m, op] of Object.entries(item)) { if (![\"get\", \"post\", \"put\", \"patch\", \"delete\", \"head\"].includes(m)) continue; out.push([m.toUpperCase(), path, (op && op.summary) || \"\"]); } } return { total: out.length, entries: out.slice(__OFFSET__, __OFFSET__ + __LIMIT__) }; }"
   },
   "invoke": {
     "id": "cloudflare-request",
     "tool": "execute",
     "arg": "code",
-    "text": "async () => { const a = __ARGS__; return await cloudflare.request({ method: a.method, path: a.path, query: a.query, body: a.body }); }"
+    "text": "async () => { const a = __ARGS__; let path = a.path; const z = path.match(/^\\/zones\\/([^\\/]+)(\\/.*)?$/); if (z && !/^[0-9a-f]{32}$/.test(z[1])) { const r = await cloudflare.request({ method: \"GET\", path: \"/zones\", query: { name: z[1] } }); const id = r && r.result && r.result[0] && r.result[0].id; if (!id) throw new Error(\"no zone named \" + z[1] + \" on this account\"); path = \"/zones/\" + id + (z[2] || \"\"); } return await cloudflare.request({ method: a.method, path: path, query: a.query, body: a.body }); }"
   },
   "scope_map": { "rule": "none" },
   "escalating": ["account-api-tokens.write"],

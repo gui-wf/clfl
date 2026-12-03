@@ -170,6 +170,45 @@ fn ops_from_catalog(l: &Lens, cat: &[Value]) -> Vec<Op> {
 		.collect()
 }
 
+/// One catalog entry as an object; `[method, path, summary]` is the compact form a paged program returns.
+fn entry(e: &Value) -> Option<Value> {
+	match e {
+		Value::Object(_) => Some(e.clone()),
+		Value::Array(a) => Some(json!({"method": a.first()?, "path": a.get(1)?, "summary": a.get(2).cloned().unwrap_or(Value::Null)})),
+		_ => None,
+	}
+}
+
+/// Read the whole catalog, page by page when the lens says so. A truncated or failed page gives an
+/// empty catalog (nothing is cached), never a silently partial one.
+async fn fetch_catalog(mcp: &mut McpClient, spec: &lens::CatalogSpec) -> Result<Vec<Value>, McpError> {
+	let call = |v: crate::mcp::ToolOut| -> Option<Value> {
+		if v.is_error || v.text.contains("--- TRUNCATED ---") {
+			return None;
+		}
+		v.structured.clone().map(|s| s.get("result").cloned().unwrap_or(s)).or_else(|| serde_json::from_str(&v.text).ok())
+	};
+	let Some(limit) = spec.page else {
+		let out = mcp.call_tool(&spec.tool, &json!({ spec.arg.clone(): spec.program.clone() })).await?;
+		return Ok(call(out).and_then(|v| v.as_array().map(|a| a.iter().filter_map(entry).collect())).unwrap_or_default());
+	};
+	let mut all = Vec::new();
+	loop {
+		let prog = spec.program.replace("__OFFSET__", &all.len().to_string()).replace("__LIMIT__", &limit.to_string());
+		let out = mcp.call_tool(&spec.tool, &json!({ spec.arg.clone(): prog })).await?;
+		let Some(v) = call(out) else { return Ok(Vec::new()) };
+		let total = v.get("total").and_then(Value::as_u64).unwrap_or(0) as usize;
+		let got: Vec<Value> = v.get("entries").and_then(Value::as_array).map(|a| a.iter().filter_map(entry).collect()).unwrap_or_default();
+		if got.is_empty() {
+			return Ok(if all.len() >= total { all } else { Vec::new() });
+		}
+		all.extend(got);
+		if all.len() >= total {
+			return Ok(all);
+		}
+	}
+}
+
 #[derive(Serialize, Deserialize)]
 struct CatalogCache {
 	at: u64,
@@ -194,10 +233,8 @@ pub async fn discover(mcp: &mut McpClient, lens: Option<&Lens>, cache: &Store, s
 				let entries = match cached {
 					Some(c) => c.entries,
 					None => {
-						let out = mcp.call_tool(&spec.tool, &json!({ spec.arg.clone(): spec.program.clone() })).await?;
-						let v: Value = out.structured.clone().map(|s| s.get("result").cloned().unwrap_or(s)).or_else(|| serde_json::from_str(&out.text).ok()).unwrap_or(Value::Null);
-						let entries = v.as_array().cloned().unwrap_or_default();
-						if !out.is_error && !entries.is_empty() {
+						let entries = fetch_catalog(mcp, spec).await?;
+						if !entries.is_empty() {
 							store::write_json(&p, &CatalogCache { at: now(), entries: entries.clone() })?;
 						}
 						entries
