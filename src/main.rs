@@ -47,9 +47,11 @@ clfl: say what you want done on your Cloudflare account, in your own words.
   clfl show <plan>             a saved plan and what happened to it
   clfl answer <question> <n>   pick choice n of a question clfl asked
   clfl no <words>              that reading was wrong; say what you meant
-  clfl GET /zones              the exact API form, no guessing
+  clfl GET /zones name=x.pt    the exact API form, no guessing; key=value is the query (reads)
+                               or the body (writes)
   clfl tools                   every operation the server offers
-  clfl whoami                  who you are logged in as, and your scopes
+  clfl whoami                  who you are logged in as, your scopes, and the server's own
+                               word on the account when it has a whoami tool
   clfl login [scopes] | logout | server [url]
 
 Reads run at once and say how your words were read. Writes never run on their own: they come
@@ -191,11 +193,20 @@ impl App {
 		auth::fresh_access(&self.st).await?;
 		let c = auth::current(&self.st)?.ok_or_else(|| ClflError::new(Code::NeedsConsent, "not_logged_in", "not logged in").next("clfl login"))?;
 		let left = c.expires_at.saturating_sub(auth::now());
-		Ok(Reply::new(
-			Code::Done,
-			json!({"kind": "whoami", "server": c.server, "scopes": c.scopes(), "expires_in": left, "refreshable": c.refresh.is_some()}),
-			format!("server: {}\nscopes: {}\nexpires in {left} s{}", c.server, scopes_line(&c.scopes()), if c.refresh.is_some() { ", then refreshes" } else { "" }),
-		))
+		let mut obj = json!({"kind": "whoami", "server": c.server, "scopes": c.scopes(), "expires_in": left, "refreshable": c.refresh.is_some()});
+		let mut text = format!("server: {}\nscopes: {}\nexpires in {left} s{}", c.server, scopes_line(&c.scopes()), if c.refresh.is_some() { ", then refreshes" } else { "" });
+		// who the grant belongs to, when the server says it itself: a read tool named whoami
+		// (agents asked "which account am I logged into" and went to GET /user and GET /accounts)
+		if let Ok((mut mcp, rep)) = self.connect().await
+			&& rep.ops.iter().any(|o| o.name == "whoami" && o.effect == Effect::Read && matches!(o.via, Invocation::Tool { .. }))
+			&& let Ok(out) = mcp.call_tool("whoami", &json!({})).await
+			&& !out.is_error
+		{
+			let id = out.structured.unwrap_or_else(|| serde_json::from_str(&out.text).unwrap_or(Value::String(out.text)));
+			text = format!("identity: {}\n{text}", pyjson(&id));
+			obj["identity"] = id;
+		}
+		Ok(Reply::new(Code::Done, obj, text))
 	}
 
 	/// A valid login, a client, and the repertoire as the server states it now.
