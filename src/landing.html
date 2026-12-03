@@ -14,7 +14,7 @@ body{background:var(--bg);color:var(--fg);font:15px/1.5 ui-monospace,SFMono-Regu
 main{width:min(100%,440px)}
 pre{margin:0;font:inherit}
 .sky{position:relative;height:190px}
-.cloud{position:absolute;left:50%;top:0;margin-left:-14.5ch;color:var(--dim);line-height:1.25;animation:drift 2.4s cubic-bezier(.2,.7,.2,1) both,bob 6s ease-in-out 2.4s infinite}
+.cloud{position:absolute;left:50%;top:0;margin-left:-15ch;color:var(--dim);line-height:1.25;animation:drift 2.4s cubic-bezier(.2,.7,.2,1) both,bob 6s ease-in-out 2.4s infinite}
 .key{position:absolute;left:50%;top:104px;margin-left:-1.5ch;color:var(--key);font-weight:700;opacity:0}
 .ok .key{animation:fall 1.5s cubic-bezier(.5,0,.9,.6) 2.6s both}
 .no .key{animation:peek 2.6s ease-in-out 2.6s both}
@@ -44,12 +44,12 @@ pre{margin:0;font:inherit}
 <body class="{{state}}">
 <main>
 <div class="sky" aria-hidden="true">
-<pre class="cloud">          .-~~~-.
-  .- ~ ~-(       )_ _
- /                    ~ -.
-|                         ',
- \                        .'
-   ~- ._ ,. ,.,.,., ,. -~</pre>
+<pre class="cloud">              .-~~~-.
+    .-~-.  .-(       )-.
+ .-(     `~'            )
+(                        '~-.
+ '.                         )
+   `~-.__.-~~-.____.-~-.__.~'</pre>
 <span class="key">o-m</span>
 </div>
 <div class="term" role="status">
