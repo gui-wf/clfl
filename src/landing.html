@@ -16,10 +16,11 @@ main{width:min(100%,440px);min-width:0}
 pre{margin:0;font:inherit}
 .sky{padding-bottom:78px}
 .cloud{position:relative;width:max-content;margin:auto;animation:drift 2.4s cubic-bezier(.2,.7,.2,1) both,bob 6s ease-in-out 2.4s infinite}
-.cloud pre{position:relative;z-index:1;background:var(--bg);color:var(--dim);line-height:1.25;transform-origin:50% 100%;animation:puff 7s ease-in-out 2.4s infinite}
+.cloud pre{color:var(--dim);line-height:1.25;transform-origin:50% 100%;animation:puff 7s ease-in-out 2.4s infinite}
 pre b{color:#0000;background:linear-gradient(90deg,var(--key) 23%,var(--hi) 27%,var(--key) 31% 68%,var(--hi) 72%,#0000 75%) 0/400%;-webkit-background-clip:text;background-clip:text;animation:draw .9s ease-out 1.7s both,shim 8s 2.6s infinite}
 pre b+b{animation-delay:1.3s,2.6s}
-.key{position:absolute;z-index:0;left:50%;bottom:0;margin-left:-1.5ch;color:var(--key);font-weight:700;opacity:0}
+.drop{position:absolute;left:0;right:0;top:100%;height:0;clip-path:inset(0 -50vw -100vh)}
+.key{position:absolute;left:50%;bottom:0;margin-left:-1.5ch;color:var(--key);font-weight:700;opacity:0}
 .ok .key{animation:fall 1.5s cubic-bezier(.5,0,.9,.6) 2.6s both}
 .no .key{animation:peek 2.6s ease-in-out 2.6s both}
 .no .cloud{animation:drift 2.4s cubic-bezier(.2,.7,.2,1) both,away 5s ease-in 5.4s both}
@@ -58,7 +59,7 @@ pre b+b{animation-delay:1.3s,2.6s}
   /                 <b>,'</b>   '.
  (    <b>.:-=========='</b>       )
   '.____________________.'</pre>
-<span class="key">o-m</span></div>
+<span class="drop"><span class="key">o-m</span></span></div>
 </div>
 <div class="term" role="status">
 <div class="dots" aria-hidden="true"><i></i><i></i><i></i></div>
