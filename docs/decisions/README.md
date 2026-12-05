@@ -13,3 +13,4 @@ One record per decision. Write-once: superseded, never edited. [V] marks a fact 
 - [0009](0009-constant-programs-and-path-guard.md) - constant programs, JSON-literal arguments, path guard
 - [0010](0010-words-not-flags.md) - intent words first, flags accepted too
 - [0011](0011-rust-single-binary.md) - one Rust crate, one binary, MIT
+- [0012](0012-write-approval-authority.md) - proposed: a write's yes is the server's consent click; no write scope at rest
