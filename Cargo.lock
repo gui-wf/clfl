@@ -177,6 +177,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "doctest-file"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c2db04e74f0a9a93103b50e90b96024c9b2bdca8bce6a632ec71b88736d3d359"
+
+[[package]]
 name = "equivalent"
 version = "1.0.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -504,6 +510,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "interprocess"
+version = "2.4.11"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3224ab05fe77e9d2dc7bb73963d0f6fdcac2df6cbc2f40d4fae55920193a7e3b"
+dependencies = [
+ "doctest-file",
+ "libc",
+ "recvmsg",
+ "widestring",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
 name = "ipnet"
 version = "2.12.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -671,7 +690,7 @@ dependencies = [
  "once_cell",
  "socket2",
  "tracing",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -720,6 +739,12 @@ checksum = "eb95882a1e14462c69aea9984bb261293ccfe6022ef8de0eda18bd5afb0052df"
 dependencies = [
  "rand_core",
 ]
+
+[[package]]
+name = "recvmsg"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d3edd4d5d42c92f0a659926464d4cce56b562761267ecf0f469d85b7de384175"
 
 [[package]]
 name = "redox_users"
@@ -964,17 +989,28 @@ dependencies = [
 [[package]]
 name = "spirivia-infer-client"
 version = "0.1.0"
-source = "git+https://github.com/gui-wf/gpud?rev=cac1ef9#cac1ef9b6c320ed38c241dbb68b30adeac293615"
+source = "git+https://github.com/gui-wf/gpud?rev=90a6484#90a6484cf2c274395afb95f39f3aed066cb74ec7"
 dependencies = [
  "serde",
  "serde_json",
+ "spirivia-ipc",
+ "spirivia-paths",
+]
+
+[[package]]
+name = "spirivia-ipc"
+version = "0.1.0"
+source = "git+https://github.com/gui-wf/gpud?rev=90a6484#90a6484cf2c274395afb95f39f3aed066cb74ec7"
+dependencies = [
+ "interprocess",
+ "libc",
  "spirivia-paths",
 ]
 
 [[package]]
 name = "spirivia-paths"
 version = "0.1.0"
-source = "git+https://github.com/gui-wf/gpud?rev=cac1ef9#cac1ef9b6c320ed38c241dbb68b30adeac293615"
+source = "git+https://github.com/gui-wf/gpud?rev=90a6484#90a6484cf2c274395afb95f39f3aed066cb74ec7"
 dependencies = [
  "dirs",
 ]
@@ -1328,6 +1364,12 @@ checksum = "7265c9301c16a8711c992c2d8da90ee77ef54b1ed51482d6dfeb00dc756b1297"
 dependencies = [
  "rustls-pki-types",
 ]
+
+[[package]]
+name = "widestring"
+version = "1.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72069c3113ab32ab29e5584db3c6ec55d416895e60715417b5b883a357c3e471"
 
 [[package]]
 name = "windows-link"

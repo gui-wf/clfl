@@ -404,7 +404,7 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 	// stage 5: a generative model may fill what the words did not say; the plan is then shown, not run
 	let mut stage = stage;
 	if !missing.is_empty() {
-		match cx.engine.generate(&said, &guard::close(&op.input)).await {
+		match cx.engine.generate(&said, &crate::engine::fill_schema(&guard::close(&op.input), &missing)).await {
 			Ok((v, model)) => {
 				for m in missing.clone() {
 					if let Some(x) = v.get(&m) {

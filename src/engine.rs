@@ -96,11 +96,18 @@ pub fn read_pick(text: &str, n: usize) -> Option<usize> {
 	digits.parse::<usize>().ok().filter(|&k| k >= 1 && k <= n).map(|k| k - 1)
 }
 
-/// The first JSON object in a model's text.
-pub fn first_object(text: &str) -> Option<Value> {
-	let start = text.find('{')?;
-	let mut de = serde_json::Deserializer::from_str(&text[start..]).into_iter::<Value>();
-	de.next()?.ok().filter(Value::is_object)
+/// The schema stage 5 sends: the op's closed input schema narrowed to the required keys the words
+/// left open, which is all `resolve` reads from the reply. The whole schema made the model write every
+/// optional field too (eval/fill/RESULTS.md).
+pub fn fill_schema(closed: &Value, missing: &[String]) -> Value {
+	let mut s = closed.clone();
+	if let Some(o) = s.as_object_mut() {
+		let props = o.get("properties").and_then(Value::as_object).map(|ps| ps.iter().filter(|(k, _)| missing.contains(k)).map(|(k, v)| (k.clone(), v.clone())).collect()).unwrap_or_default();
+		o.insert("properties".into(), Value::Object(props));
+		o.insert("required".into(), Value::Array(missing.iter().map(|m| Value::String(m.clone())).collect()));
+		o.insert("additionalProperties".into(), Value::Bool(false));
+	}
+	s
 }
 
 impl Engine for AnyEngine {
@@ -166,14 +173,18 @@ impl Engine for AnyEngine {
 		);
 		let prompt = prompt.to_string();
 		let schema = schema.clone();
-		let text = self
+		let constraint = schema.clone();
+		let (text, finish) = self
 			.with_client(move |c| {
 				let mut req = gpud::GenerateRequest::chat(gpud::GRANITE_LM, vec![gpud::Message::new("system", &sys), gpud::Message::new("user", &prompt)]);
 				req.max_tokens = 300;
-				c.generate(&req, "clfl").map(|r| r.out.text)
+				req.schema = Some(constraint);
+				// the client refuses a reply that is not `constrained` (a worker older than the schema field)
+				c.generate(&req, "clfl").map(|r| (r.out.text, r.out.finish_reason))
 			})
 			.await?;
-		let v = first_object(&text).ok_or_else(|| EngineGap::Failed("the model returned no JSON object".into()))?;
+		// a constrained `stop` reply is the value itself; a `length` one is a valid prefix only
+		let v: Value = serde_json::from_str(&text).ok().filter(Value::is_object).ok_or_else(|| EngineGap::Failed(format!("the model's arguments did not finish ({finish})")))?;
 		let mut problems = Vec::new();
 		guard::validate(&v, &schema, "", 0, &mut problems);
 		problems.retain(|p| !p.text().ends_with("is required"));
@@ -207,8 +218,22 @@ mod tests {
 		assert_eq!(read_pick("none", 10), None);
 	}
 	#[test]
-	fn first_object_skips_prose() {
-		assert_eq!(first_object("sure: {\"a\": 1} done").unwrap()["a"], 1);
-		assert!(first_object("no json").is_none());
+	fn fill_schema_keeps_only_the_open_keys_closed() {
+		let closed = serde_json::json!({"type": "object", "properties": {"zone_id": {"type": "string"}, "body": {"type": "object"}}, "required": ["zone_id"], "additionalProperties": false});
+		let s = fill_schema(&closed, &["zone_id".into()]);
+		assert_eq!(s["properties"].as_object().unwrap().len(), 1);
+		assert_eq!(s["required"], serde_json::json!(["zone_id"]));
+		assert_eq!(s["additionalProperties"], false);
+	}
+	/// Live: one stage 5 fill on a real engine. `CLFL_TEST_GPU_SOCKET=<socket> cargo test -- --ignored live_fill`
+	#[test]
+	#[ignore]
+	fn live_fill_is_constrained_to_the_open_keys() {
+		let socket = std::env::var("CLFL_TEST_GPU_SOCKET").expect("CLFL_TEST_GPU_SOCKET").into();
+		let closed = guard::close(&serde_json::json!({"type": "object", "properties": {"zone_id": {"type": "string"}, "body": {"type": "object", "properties": {"purge_everything": {"type": "boolean"}}}}, "required": ["zone_id"]}));
+		let e = AnyEngine::Spirivia { socket };
+		let rt = tokio::runtime::Builder::new_current_thread().enable_all().build().unwrap();
+		let (v, _) = rt.block_on(e.generate("purge everything in the cache of abicoca.pt", &fill_schema(&closed, &["zone_id".into()]))).unwrap();
+		assert_eq!(v, serde_json::json!({"zone_id": "abicoca.pt"}));
 	}
 }
