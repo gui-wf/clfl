@@ -80,8 +80,12 @@ pub struct RefusalPattern {
 	/// Field of structuredContent whose string value is captured.
 	#[serde(default)]
 	pub field: Option<String>,
-	/// missing_scope, no_oauth_scope, invalid_field, unknown_path.
+	/// missing_scope, no_oauth_scope, invalid_field, unknown_path, or known_names: the server
+	/// listed the names it does know (its first group, comma separated), of `kind`.
 	pub observe: String,
+	/// The kind of name a known_names refusal lists (`zone`), as `resolve::Seen` keys it.
+	#[serde(default)]
+	pub kind: Option<String>,
 }
 
 const BUILTIN: &[&str] = &[include_str!("../lenses/cloudflare.json")];
@@ -130,6 +134,12 @@ pub fn read_refusal(l: Option<&Lens>, raw: &ToolOut, step: usize) -> Observation
 					"no_oauth_scope" => return Observation::NoOauthScope { step },
 					"unknown_path" => return Observation::UnknownPath { step },
 					"invalid_field" => return Observation::InvalidField { step, field: v, msg: raw.text.chars().take(300).collect() },
+					"known_names" if raw.is_error && !v.is_empty() => {
+						if let Some(kind) = &p.kind {
+							let names = v.split(',').map(|n| n.trim().to_string()).filter(|n| !n.is_empty()).collect();
+							return Observation::KnownNames { step, kind: kind.clone(), names, raw: raw.text.chars().take(500).collect() };
+						}
+					}
 					_ => {}
 				}
 			}

@@ -121,6 +121,14 @@ impl Seen {
 		self.0.entry(kind).or_default().extend(names);
 		store::write_json(&st.cache_file("seen"), self)
 	}
+	/// Names the server itself listed, in a refusal that names what it does know (open.md #18).
+	pub fn learn(&mut self, st: &Store, kind: &str, names: &[String]) -> Result<(), ClflError> {
+		if kind.is_empty() || names.is_empty() {
+			return Ok(());
+		}
+		self.0.entry(kind.to_string()).or_default().extend(names.iter().cloned());
+		store::write_json(&st.cache_file("seen"), self)
+	}
 	fn for_field(&self, field: &str) -> Option<&BTreeSet<String>> {
 		let k = field_kind(field);
 		if k.is_empty() { None } else { self.0.get(&k) }
@@ -252,6 +260,68 @@ fn coerce(v: &str, schema: Option<&Value>) -> Value {
 	}
 }
 
+/// After the server listed the `kind` names it knows, read each typed value of that kind in a
+/// read plan against them, at the same form bar as any seen value. True when a value changed, so
+/// the read can run again; a value with no close name stays, and the refusal stands.
+pub fn reread(plan: &mut Plan, kind: &str, names: &[String]) -> bool {
+	if plan.writes() {
+		return false;
+	}
+	let mut changed = false;
+	for step in &mut plan.steps {
+		for (field, arg) in step.args.iter_mut() {
+			let said = match (&arg.from, arg.value.as_str()) {
+				(Provenance::Typed, Some(v)) => v.to_string(),
+				(Provenance::Form { said, .. }, Some(_)) => said.clone(),
+				_ => continue,
+			};
+			if field_kind(field) != kind || names.contains(&said) {
+				continue;
+			}
+			let best = names.iter().filter_map(|n| form_score(&said, n).map(|s| (s, n))).max_by(|a, b| a.0.total_cmp(&b.0));
+			if let Some((s, n)) = best {
+				plan.notes.push(format!("\"{said}\" read as {n} (form {s:.2}, against the {kind}s the server listed)"));
+				arg.value = Value::String(n.clone());
+				arg.from = Provenance::Form { said, score: (s * 1000.0).round() / 1000.0 };
+				changed = true;
+			}
+		}
+	}
+	if changed && plan.steps.len() == 1 {
+		plan.reading = crate::plan::step_line(&plan.steps[0]);
+	}
+	changed
+}
+
+/// A word that reads as a value, not as prose: it holds something other than letters
+/// (`abicoca.pt`, `lifeq-demo`, `192.0.2.1`). "whole" in "purge whole cache abicoca.pt" does not.
+fn value_shaped(w: &str) -> bool {
+	w.chars().any(|c| !c.is_alphabetic())
+}
+
+/// Words the repertoire uses to name operations ("zones" in "list my zones"): they say which
+/// operation, so they are not counted as values that could fill a parameter.
+fn vocabulary(rep: &Repertoire) -> BTreeSet<String> {
+	rep.ops.iter().flat_map(content_words).collect()
+}
+
+/// Required parameters of `c`'s op that neither a key=value nor a leftover value word can fill.
+/// Used to rank candidates that cover the same words (open.md #17): `GET /zones` needs nothing,
+/// `GET /accounts/{account_id}/rules/lists` needs an account the words never give.
+fn unfillable(op: &Op, c: &Candidate, free: &[(usize, String)], kv: &[(String, String)], vocab: &BTreeSet<String>) -> usize {
+	let props = op.input.get("properties").and_then(Value::as_object);
+	let named = |p: &String| kv.iter().any(|(k, _)| k == p);
+	let need = crate::guard::required(&op.input).iter().filter(|p| !named(p)).count();
+	let loose_keys = kv.iter().filter(|(k, _)| !props.is_some_and(|m| m.contains_key(k))).count();
+	let values = free
+		.iter()
+		.filter(|(i, _)| !c.used.contains(i))
+		.map(|(_, w)| w.to_lowercase())
+		.filter(|w| !STOP.contains(&w.as_str()) && !IMPLIED_READ.contains(&w.as_str()) && !vocab.contains(&norm(w)))
+		.count();
+	need.saturating_sub(values + loose_keys)
+}
+
 /// A value typed for `field`, read against names seen for its kind.
 fn read_value(field: &str, v: &str, seen: &Seen, notes: &mut Vec<String>) -> (String, Provenance) {
 	if let Some(known) = seen.for_field(field)
@@ -285,6 +355,12 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 		let mut all: Vec<Candidate> = cx.rep.ops.iter().map(|o| lexical(o, &free)).collect();
 		all.sort_by(|a, b| b.covered.cmp(&a.covered).then(a.of.cmp(&b.of)));
 		let full: Vec<&Candidate> = all.iter().filter(|c| c.of > 0 && c.covered == c.of).collect();
+		// among readings that cover the same words, one whose required parameters the words can
+		// fill outranks one that would have to ask for them (open.md #17)
+		let vocab = vocabulary(cx.rep);
+		let gap = |c: &Candidate| cx.rep.op(&c.op).map(|o| unfillable(o, c, &free, &kv, &vocab)).unwrap_or(usize::MAX);
+		let mut full = full;
+		full.sort_by(|a, b| b.covered.cmp(&a.covered).then(gap(a).cmp(&gap(b))).then(a.of.cmp(&b.of)));
 		if full.is_empty() {
 			// stage 3 and 4: meaning builds a shortlist, the decision model would re-rank it.
 			// Neither admits anything here, so the answer is near, with the reason shown.
@@ -328,7 +404,7 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 			return Ok(Outcome::Near { said, near, notes });
 		}
 		let best = full[0];
-		let ties: Vec<&&Candidate> = full.iter().filter(|c| c.covered == best.covered && c.of == best.of).collect();
+		let ties: Vec<&&Candidate> = full.iter().filter(|c| c.covered == best.covered && c.of == best.of && gap(c) == gap(best)).collect();
 		if ties.len() > 1 {
 			let mut choices: Vec<(String, Then)> = ties.iter().filter_map(|c| cx.rep.op(&c.op)).map(|o| (format!("{}  ({})", o.name, o.summary), Then::Op(o.id.clone()))).collect();
 			choices.push(("something else (say it in other words)".into(), Then::Other));
@@ -343,7 +419,27 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 	let props: Map<String, Value> = op.input.get("properties").and_then(Value::as_object).cloned().unwrap_or_default();
 	let required = crate::guard::required(&op.input);
 	let mut args: BTreeMap<String, Arg> = BTreeMap::new();
+	// a key the op does not declare at the top but one of its object fields does (a lens op's
+	// `query` or `body`) goes there, by its exact name; the closed schema still checks it (open.md #19)
+	let holder = |k: &str| -> Option<String> {
+		let hs: Vec<&String> = props.iter().filter(|(_, s)| s.get("properties").and_then(Value::as_object).is_some_and(|m| m.contains_key(k))).map(|(h, _)| h).collect();
+		if hs.len() == 1 { Some(hs[0].clone()) } else { None }
+	};
 	for (k, v) in &kv {
+		if !props.contains_key(k) && !cx.renames.contains_key(k)
+			&& let Some(h) = holder(k) {
+				let schema = props.get(&h).and_then(|s| s.get("properties")).and_then(|m| m.get(k));
+				let (val, from) = read_value(k, v, cx.seen, &mut notes);
+				let slot = args.entry(h.clone()).or_insert_with(|| Arg { value: Value::Object(Map::new()), from: Provenance::Typed });
+				if let Value::Object(m) = &mut slot.value {
+					m.insert(k.clone(), coerce(&val, schema));
+				}
+				if from != Provenance::Typed {
+					slot.from = from;
+				}
+				notes.push(format!("{k}= goes in {h}"));
+				continue;
+			}
 		let key = if let Some(to) = cx.renames.get(k) {
 			Some(to.clone())
 		} else if props.contains_key(k) {
@@ -393,9 +489,14 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 		}
 	}
 	let missing_str: Vec<&String> = required.iter().filter(|p| !args.contains_key(*p) && props.get(*p).and_then(|s| s.get("type")).and_then(Value::as_str).unwrap_or("string") == "string").collect();
-	if missing_str.len() == 1 && left.len() == 1 {
-		let w = left.remove(0);
-		args.insert(missing_str[0].clone(), Arg { value: Value::String(w), from: Provenance::Typed });
+	// one string left to fill takes the one word left, or, among several, the one word shaped
+	// like a value; the others are reported as not used (open.md #20)
+	if missing_str.len() == 1 {
+		let shaped: Vec<usize> = (0..left.len()).filter(|i| left.len() == 1 || value_shaped(&left[*i])).collect();
+		if shaped.len() == 1 {
+			let w = left.remove(shaped[0]);
+			args.insert(missing_str[0].clone(), Arg { value: Value::String(w), from: Provenance::Typed });
+		}
 	}
 	if !left.is_empty() {
 		notes.push(format!("did not use: {}", left.join(" ")));

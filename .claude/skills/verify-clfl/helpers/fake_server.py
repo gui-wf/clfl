@@ -16,7 +16,10 @@ MCP (streamable HTTP) at POST /mcp: initialize, notifications/*, tools/list, too
   tools/call answers as SSE when the client accepts text/event-stream, else JSON.
   A call without the tool's scope returns isError with structuredContent.missingScope.
 Repertoire mutates by generation (--generation N or POST /_admin/mutate): rename, add, remove,
-schema change, scope rename. Every request is appended to <state>/requests.jsonl (no secrets).
+schema change, scope rename. --lens serves Cloudflare's shape instead: only `search` (the catalog
+below, whatever the program) and `execute` (the code is the lens call's JSON literal: a lens whose
+invoke text is just __ARGS__), with zone names resolved and refused the way the Cloudflare lens
+program does. Every request is appended to <state>/requests.jsonl (no secrets).
 """
 import argparse, base64, copy, hashlib, http.server, json, os, secrets, sys, threading, time, urllib.parse
 
@@ -59,7 +62,20 @@ MUTATIONS = [("rename list_dns_records -> dns_records_list", m_rename), ("add ge
              ("remove purge_cache", m_remove), ("schema: update_dns_record content -> target, +ttl", m_schema),
              ("scope rename dns.write -> dns_records.write", m_scope)]
 
+# [method, path, summary, query, body], the compact catalog form the Cloudflare lens program returns
+CATALOG = [
+    ["GET", "/zones", "List Zones", {"name": "string", "per_page": "number"}],
+    ["GET", "/accounts/{account_id}/rules/lists", "Get lists"],
+    ["GET", "/zones/{zone_id}/dns_records", "List DNS Records", {"name": "string", "type": "string"}],
+    ["POST", "/zones/{zone_id}/purge_cache", "Purge Cached Content", None, {"purge_everything": "boolean"}],
+]
+LENS_TOOLS = [
+    tool("search", "Search the API spec with a JS program.", {"code": S}, ["code"], True, "offline_access"),
+    tool("execute", "Run a JS program against the API.", {"code": S}, ["code"], False, "offline_access"),
+]
+
 def repertoire(gen):
+    if LENS: return copy.deepcopy(LENS_TOOLS), list(BASE_SCOPES), []
     ts, sc = copy.deepcopy(GEN0), list(BASE_SCOPES)
     applied = []
     for i in range(gen):
@@ -85,6 +101,8 @@ class State:
     def dump(s):
         json.dump({"generation": s.gen, "mutations": s.applied, "zones": s.zones, "purges": s.purges,
                    "tools": [t["name"] for t in s.tools]}, open(os.path.join(s.dir, "store.json"), "w"), indent=1)
+
+LENS = False
 
 def b64(b): return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 
@@ -231,6 +249,11 @@ class H(http.server.BaseHTTPRequestHandler):
         z = a.get("zone")
         if z is not None and z not in st.zones: return err({"error": "not_found", "zone": z}, f"Zone not found: {z}")
         n = t["name"]
+        if LENS:
+            v = CATALOG if n == "search" else s.cf_request(json.loads(a["code"]))
+            if isinstance(v, str): return err({"error": "refused"}, v)
+            st.dump()
+            return {"content": [{"type": "text", "text": json.dumps(v)}], "structuredContent": {"result": v}}
         if n == "list_zones": v = [{"name": k, "status": "active"} for k in st.zones]
         elif n in ("list_dns_records", "dns_records_list"): v = st.zones[z]
         elif n == "get_zone_settings": v = {"zone": z, "ssl": "full", "always_use_https": True}
@@ -242,11 +265,29 @@ class H(http.server.BaseHTTPRequestHandler):
         st.dump()
         return {"content": [{"type": "text", "text": json.dumps(v)}], "structuredContent": {"result": v}}
 
+    def cf_request(s, a):
+        """One cloudflare.request as the Cloudflare lens program makes it; a str is a thrown Error."""
+        st, q, path = s.st, a.get("query") or {}, a["path"]
+        ids = {k: hashlib.md5(k.encode()).hexdigest() for k in st.zones}
+        if a["method"] == "GET" and path == "/zones":
+            return {"result": [{"id": ids[k], "name": k} for k in st.zones if q.get("name") in (None, k)]}
+        if path.startswith("/accounts/"): return {"result": []}
+        parts = path.split("/", 3)
+        if len(parts) < 3 or parts[1] != "zones": return "Error: unknown path " + path
+        z = next((k for k in st.zones if parts[2] in (k, ids[k])), None)
+        if z is None: return f"Error: no zone named {parts[2]} on this account; its zones: {', '.join(st.zones)}"
+        rest = "/" + parts[3] if len(parts) > 3 else ""
+        if a["method"] == "GET" and rest == "/dns_records":
+            return {"result": [r for r in st.zones[z] if all(r.get(k) == v for k, v in q.items())]}
+        if a["method"] == "POST" and rest == "/purge_cache": st.purges.append(z); return {"result": {"id": ids[z]}}
+        return "Error: unknown path " + path
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--state", required=True); ap.add_argument("--port", type=int, default=0)
     ap.add_argument("--generation", type=int, default=0); ap.add_argument("--ttl", type=int, default=3600)
-    a = ap.parse_args(); os.makedirs(a.state, exist_ok=True)
+    ap.add_argument("--lens", action="store_true")
+    a = ap.parse_args(); global LENS; LENS = a.lens; os.makedirs(a.state, exist_ok=True)
     H.st = State(a.state, a.generation, a.ttl); H.st.dump()
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", a.port), H)
     port = srv.server_address[1]

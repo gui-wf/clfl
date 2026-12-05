@@ -27,6 +27,7 @@
   "refusals": [
     { "contains": "No OAuth scope covers", "observe": "no_oauth_scope" },
     { "field": "missingScope", "observe": "missing_scope" },
-    { "regex": "missingScope[\"']?\\s*[:=]\\s*[\"']?([\\w.:\\-]+)", "observe": "missing_scope" }
+    { "regex": "missingScope[\"']?\\s*[:=]\\s*[\"']?([\\w.:\\-]+)", "observe": "missing_scope" },
+    { "regex": "no zone named \\S+ on this account; its zones: ([\\w.\\-]+(?:, [\\w.\\-]+)*)", "observe": "known_names", "kind": "zone" }
   ]
 }

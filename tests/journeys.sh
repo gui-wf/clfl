@@ -155,6 +155,10 @@ finish
 # ---------------------------------------------------------------- C: repertoire change, no rebuild
 start "$P-c"
 drive 01-login -- login zone.read dns.read
+# open.md #20: one extra word between the op words and the value; a fresh store has seen no zones
+drive 39-purge-extra --pipe -- purge whole cache abicoca.pt
+check fill-extra-word "[ $RC = 11 ] && [ \"\$(j 39-purge-extra .args.zone)\" = abicoca.pt ] && j 39-purge-extra '.notes|join(\" \")' | grep -q 'did not use: whole' && [ \$(calls 39-purge-extra) = 0 ]" \
+	"exit $RC $(j 39-purge-extra .kind): $(j 39-purge-extra .text)"
 drive 40-tools --pipe -- tools json
 check rep-before "[ $RC = 0 ] && [ \"\$(j 40-tools '[.tools[].name]|sort|join(\" \")')\" = 'list_dns_records list_zones purge_cache update_dns_record' ]"
 drive 41-plan --pipe -- update dns record zone=abicoca.pt name=www.abicoca.pt type=A content=192.0.2.20
@@ -180,6 +184,32 @@ drive 47-run --pipe -- run "$(j 46-plan .id)" yes
 check rep-scope "[ $RC = 3 ] && [ \"\$(j 47-run .missingScope)\" = dns_records.write ]"
 "$H/doctor.py" "$ID" >"$EV/doctor-gen5.txt" 2>&1
 check rep-doctor "grep -q '^OK   tools discovered' '$EV/doctor-gen1.txt' && grep -q '^OK   tools discovered' '$EV/doctor-gen3.txt' && grep -q '^OK   tools discovered' '$EV/doctor-gen5.txt'"
+finish
+
+# ---------------------------------------------------------------- D: a Cloudflare-shaped lens server
+# The fake serves only search and execute (fake_server.py --lens); the lens is the built-in
+# Cloudflare lens with the fake's origin and a program that is the call's JSON literal.
+FAKE_LENS=1 start "$P-d"
+O=$(grep '^FAKE_ORIGIN=' "$RUN/env" | cut -d= -f2-)
+mkdir -p "$RUN/config/clfl/lenses"
+jq --arg o "$O/" '.name = "fakecf" | .server_match = $o | .invoke.text = "__ARGS__" | .catalog.program = "catalog" | .catalog.args = {}' "$ROOT/lenses/cloudflare.json" >"$RUN/config/clfl/lenses/fakecf.json"
+drive 01-login -- login zone.read dns.read
+# open.md #18: a typo'd zone on a fresh store; the refusal lists the zones, clfl reads the typo against them once
+drive 50-typo --pipe -- dns recrods skyisnt.blu
+check lens-typo-zone-from-refusal "[ $RC = 0 ] && [ \"\$(j 50-typo .args.zone_id)\" = skyisnt.blue ] && j 50-typo '.notes|join(\" \")' | grep -q 'the zones the server listed' && [ \$(srv 50-typo '\"tool\": \"execute\"') = 2 ]" \
+	"exit $RC $(j 50-typo .kind): $(j 50-typo .message)"
+drive 51-typo-next --pipe -- dns records abicoca.p
+check lens-typo-zone-seen "[ $RC = 0 ] && [ \"\$(j 51-typo-next .args.zone_id)\" = abicoca.pt ] && [ \$(srv 51-typo-next '\"tool\": \"execute\"') = 1 ]" "exit $RC $(j 51-typo-next .kind)"
+# open.md #17: GET /accounts/{account_id}/rules/lists covers "list" as GET /zones covers "zones", but needs an account
+drive 52-zones --pipe -- list my zones
+check lens-list-zones-no-question "[ $RC = 0 ] && [ \"\$(j 52-zones .op)\" = 'GET /zones' ] && [ \"\$(j 52-zones '[.value.result[].name]|sort|join(\" \")')\" = 'abicoca.pt skyisnt.blue' ]" \
+	"exit $RC $(j 52-zones .kind): $(j 52-zones .text)"
+# open.md #19: name= is a declared query field of the op, not a top-level one; colour= is neither
+drive 53-query --pipe -- dns records zone_id=skyisnt.blue name=lifeq-demo.skyisnt.blue
+check lens-key-to-query "[ $RC = 0 ] && [ \"\$(j 53-query .args.query.name)\" = lifeq-demo.skyisnt.blue ] && [ \"\$(j 53-query '.value.result|length')\" = 1 ]" \
+	"exit $RC $(j 53-query .kind): $(j 53-query .text)"
+drive 54-undeclared --pipe -- dns records zone_id=skyisnt.blue colour=red
+check lens-undeclared-key-asks "[ $RC = 10 ] && [ \$(calls 54-undeclared) = 0 ]" "exit $RC $(j 54-undeclared .kind)"
 finish
 
 echo "journeys: $PASS passed, $FAIL failed"

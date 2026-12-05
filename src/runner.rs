@@ -18,6 +18,8 @@ pub enum Observation {
 	NoOauthScope { step: usize },
 	InvalidField { step: usize, field: String, msg: String },
 	UnknownPath { step: usize },
+	/// A refusal that lists the names the server does know (open.md #18).
+	KnownNames { step: usize, kind: String, names: Vec<String>, raw: String },
 	Other { step: usize, raw: String },
 }
 

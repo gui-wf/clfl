@@ -426,8 +426,9 @@ impl App {
 	}
 
 	/// Guard, consent when a scope is missing, run, and report. Consent rounds are bounded.
-	async fn execute(&mut self, plan: Plan, mut mcp: McpClient, mut rep: Repertoire) -> Result<Reply, ClflError> {
+	async fn execute(&mut self, mut plan: Plan, mut mcp: McpClient, mut rep: Repertoire) -> Result<Reply, ClflError> {
 		let esc = self.lens.as_ref().map(|l| l.escalating.clone()).unwrap_or_default();
+		let mut retried = false;
 		for _round in 0..3 {
 			let grant = auth::grant(&self.st)?.ok_or_else(|| ClflError::new(Code::NeedsConsent, "not_logged_in", "not logged in").next("clfl login"))?;
 			let checked = match guard::check(plan.clone(), &rep, &grant, &esc) {
@@ -483,6 +484,18 @@ impl App {
 				}
 				Some(Observation::UnknownPath { .. }) => {
 					return Err(ClflError::new(Code::Refused, "unknown_path", "the server does not know that path").with("plan", json!(done.id)).next("clfl tools"));
+				}
+				Some(Observation::KnownNames { kind, names, raw, .. }) => {
+					// the server named what it does know: keep it, so the next typo reads on form, and
+					// read this read's own typed value against it once (open.md #18)
+					let mut seen = Seen::load(&self.st);
+					seen.learn(&self.st, kind, names)?;
+					if !retried && resolve::reread(&mut plan, kind, names) {
+						retried = true;
+						say(self.json, &format!("reading: {}  ({})", plan.reading, plan.notes.last().cloned().unwrap_or_default()));
+						continue;
+					}
+					return Err(ClflError::new(Code::Refused, "refused", format!("refused by the server: {raw}")).with("plan", json!(done.id)).next(format!("clfl show {}", done.id)));
 				}
 				Some(Observation::Other { raw, .. }) => {
 					return Err(ClflError::new(Code::Refused, "refused", format!("refused by the server: {raw}")).with("plan", json!(done.id)).next(format!("clfl show {}", done.id)));
