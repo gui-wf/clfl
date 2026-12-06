@@ -20,7 +20,7 @@ mod store;
 mod words;
 
 use admit::{Admission, Outcome, Question, Then};
-use auth::{Consent, Ensured, Scope};
+use auth::{Bound, Consent, Ensured, Holding, Scope};
 use engine::AnyEngine;
 use error::{ClflError, Code};
 use guard::Problem;
@@ -43,7 +43,7 @@ clfl: say what you want done on your Cloudflare account, in your own words.
   clfl <words>                 e.g. clfl list my zones / clfl dns records abicoca.pt
                                / clfl purge cache abicoca.pt
   clfl <words> dry             show the plan only; nothing is sent (also: dry run, -n, --dry-run)
-  clfl run <plan> yes          run a proposed plan (a write); clfl run <plan> undo yes reverts it
+  clfl run <plan> yes          ask to run a proposed plan (a write); clfl run <plan> undo yes reverts it
   clfl show <plan>             a saved plan and what happened to it
   clfl answer <question> <n>   pick choice n of a question clfl asked
   clfl no <words>              that reading was wrong; say what you meant
@@ -52,11 +52,14 @@ clfl: say what you want done on your Cloudflare account, in your own words.
   clfl tools                   every operation the server offers
   clfl whoami                  who you are logged in as, your scopes, and the server's own
                                word on the account when it has a whoami tool
-  clfl login [scopes] | logout yes | server [url]
+  clfl login [scopes] [for 2h] | logout yes | server [url]
 
 Reads run at once and say how your words were read. Writes never run on their own: they come
-back as a plan (exit 11) with its checks and undo. Only `clfl run <plan> yes` runs it. If you are
-an agent acting for a person, show them the plan and run it only on their yes.
+back as a plan (exit 11) with its checks and undo. A write runs when the account owner authorizes
+it on the server's consent page, for that plan only, and clfl gives the scope back right after;
+`clfl run <plan> yes` asks for that. A scope the owner named at `clfl login` (standing, until
+logout or the end they gave) runs on `yes` with no click. If you are an agent acting for a
+person, show them the plan and the consent link; only their click runs it.
 
 Typos and other spellings are fine (\"dns recrods skyisnt.blu\"); clfl echoes how it read them.
 On a terminal clfl prints lines for a person; on a pipe (or with json) one JSON document per reply,
@@ -73,6 +76,8 @@ struct App {
 	lens: Option<Lens>,
 	engine: AnyEngine,
 	changed: Option<Change>,
+	/// The `run` words that reach this plan again (`p1a2` or `p1a2 undo`), for the next step.
+	run_ref: Option<String>,
 }
 
 fn main() {
@@ -90,15 +95,26 @@ fn main() {
 			Ok(s) => s,
 			Err(e) => return Reply::new(e.code, e.json(), e.human()),
 		};
+		// a standing login past the end the person gave is revoked before anything else runs
+		let ended = match auth::expire(&st).await {
+			Ok(n) => n,
+			Err(e) => return Reply::new(e.code, e.json(), e.human()),
+		};
+		if let Some(n) = &ended {
+			say(json, n);
+		}
 		let lens = lens::find(&st.server(), &st.config);
 		let engine = AnyEngine::detect(o.engine_off);
-		let mut app = App { st, o, json, lens, engine, changed: None };
+		let mut app = App { st, o, json, lens, engine, changed: None, run_ref: None };
 		let mut r = match app.dispatch(cmd).await {
 			Ok(r) => r,
 			Err(e) => Reply::new(e.code, e.json(), e.human()),
 		};
 		if let (Some(c), Some(obj)) = (&app.changed, r.json.as_object_mut()) {
 			obj.insert("repertoire_changed".into(), serde_json::to_value(c).expect("json"));
+		}
+		if let (Some(n), Some(obj)) = (&ended, r.json.as_object_mut()) {
+			obj.insert("login_ended".into(), json!(n));
 		}
 		if !app.o.notes.is_empty()
 			&& let Some(obj) = r.json.as_object_mut() {
@@ -162,21 +178,23 @@ impl App {
 		let mut notes = Vec::new();
 		let json = self.json;
 		let sayf = move |l: &str| say(json, l);
+		let hold = Holding::Login { for_secs: self.o.for_secs };
 		if let Some(f) = finish {
-			return match auth::ensure(&BTreeSet::new(), Consent::Finish { redirect: f }, &self.st, &sayf, &mut notes).await? {
-				Ensured::Granted(g, plan) => Ok(login_reply(&g, plan, notes)),
-				Ensured::Pending { .. } => unreachable!("finish never returns pending"),
+			return match auth::ensure(&BTreeSet::new(), Consent::Finish { redirect: f }, hold, &self.st, &sayf, &mut notes).await? {
+				Ensured::Login(g, plan) => Ok(login_reply(&self.st, &g, plan, notes)),
+				_ => unreachable!("a login finish returns a login"),
 			};
 		}
 		let needed: BTreeSet<Scope> = scopes.into_iter().collect();
 		let headless = self.o.headless || !auth::can_open_browser();
-		let how = if headless { Consent::Pending { plan: None } } else { Consent::Browser };
-		match auth::ensure(&needed, how, &self.st, &sayf, &mut notes).await? {
-			Ensured::Granted(g, plan) => Ok(login_reply(&g, plan, notes)),
+		let how = if headless { Consent::Pending { plan: None } } else { Consent::Browser { show: None } };
+		match auth::ensure(&needed, how, hold, &self.st, &sayf, &mut notes).await? {
+			Ensured::Login(g, plan) => Ok(login_reply(&self.st, &g, plan, notes)),
+			Ensured::Plan(_) => unreachable!("a login never holds a plan grant"),
 			Ensured::Pending { url, pending, asking } => Ok(Reply::new(
 				Code::NeedsConsent,
 				json!({"kind": "consent", "url": url, "pending": pending, "scopes": asking, "notes": notes, "next": "open url, then: clfl login finish=<redirect url>"}),
-				format!("open this in a browser and approve:\n  {url}\nthen paste the address you land on:\n  clfl login finish=<that address>"),
+				format!("open this in a browser and click Authorize:\n  {url}\nthen paste the address you land on:\n  clfl login finish=<that address>"),
 			)),
 		}
 	}
@@ -205,18 +223,25 @@ impl App {
 		auth::fresh_access(&self.st).await?;
 		let c = auth::current(&self.st)?.ok_or_else(|| ClflError::new(Code::NeedsConsent, "not_logged_in", "not logged in").next("clfl login"))?;
 		let left = c.expires_at.saturating_sub(auth::now());
-		let mut obj = json!({"kind": "whoami", "server": c.server, "scopes": c.scopes(), "expires_in": left, "refreshable": c.refresh.is_some()});
+		let mut obj = json!({"kind": "whoami", "server": c.server, "scopes": c.scopes(), "expires_in": left, "refreshable": c.refresh.is_some(), "until": c.until});
 		let mut text = format!("server: {}\nscopes: {}\nexpires in {left} s{}", c.server, scopes_line(&c.scopes()), if c.refresh.is_some() { ", then refreshes" } else { "" });
-		// who the grant belongs to, when the server says it itself: a read tool named whoami
-		// (agents asked "which account am I logged into" and went to GET /user and GET /accounts)
-		if let Ok((mut mcp, rep)) = self.connect().await
-			&& rep.ops.iter().any(|o| o.name == "whoami" && o.effect == Effect::Read && matches!(o.via, Invocation::Tool { .. }))
-			&& let Ok(out) = mcp.call_tool("whoami", &json!({})).await
-			&& !out.is_error
-		{
-			let id = out.structured.unwrap_or_else(|| serde_json::from_str(&out.text).unwrap_or(Value::String(out.text)));
-			text = format!("identity: {}\n{text}", pyjson(&id));
-			obj["identity"] = id;
+		if let Ok((mut mcp, rep)) = self.connect().await {
+			// standing write scopes apart from the read ones: these run a write on `yes` with no click
+			let standing: BTreeSet<Scope> = c.scopes().into_iter().filter(|s| rep.write_capable(s)).collect();
+			if !standing.is_empty() {
+				text.push_str(&format!("\nstanding write scopes: {} ({}); a write they cover runs on yes, with no click", scopes_line(&standing), until_text(c.until)));
+			}
+			obj["standing_write"] = json!(standing);
+			// who the grant belongs to, when the server says it itself: a read tool named whoami
+			// (agents asked "which account am I logged into" and went to GET /user and GET /accounts)
+			if rep.ops.iter().any(|o| o.name == "whoami" && o.effect == Effect::Read && matches!(o.via, Invocation::Tool { .. }))
+				&& let Ok(out) = mcp.call_tool("whoami", &json!({})).await
+				&& !out.is_error
+			{
+				let id = out.structured.unwrap_or_else(|| serde_json::from_str(&out.text).unwrap_or(Value::String(out.text)));
+				text = format!("identity: {}\n{text}", pyjson(&id));
+				obj["identity"] = id;
+			}
 		}
 		Ok(Reply::new(Code::Done, obj, text))
 	}
@@ -401,7 +426,13 @@ impl App {
 		let needs = self.needs(plan, rep);
 		if !needs.is_empty() {
 			let missing: BTreeSet<Scope> = needs.difference(&grant.scopes).cloned().collect();
-			l.push(format!("  needs: {}{}", scopes_line(&needs), if missing.is_empty() { String::new() } else { format!(" (you have {})", scopes_line(&grant.scopes)) }));
+			let how = match (missing.is_empty(), plan.writes()) {
+				(true, true) => " (standing: your login holds it)".to_string(),
+				(true, false) => String::new(),
+				(false, true) => " - one click in the browser, for this plan only".to_string(),
+				(false, false) => format!(" (you have {})", scopes_line(&grant.scopes)),
+			};
+			l.push(format!("  needs: {}{how}", scopes_line(&needs)));
 		}
 		for p in problems.iter().filter(|p| !matches!(p, Problem::NeedsScope { .. })) {
 			l.push(format!("  problem: {}", p.text()));
@@ -429,6 +460,15 @@ impl App {
 	async fn execute(&mut self, mut plan: Plan, mut mcp: McpClient, mut rep: Repertoire) -> Result<Reply, ClflError> {
 		let esc = self.lens.as_ref().map(|l| l.escalating.clone()).unwrap_or_default();
 		let mut retried = false;
+		// decision 0012: a write the login does not cover runs only on a plan grant, the server's
+		// consent click for exactly its scopes. A `yes` does not stand in for that click.
+		if plan.writes() {
+			let grant = auth::grant(&self.st)?.ok_or_else(|| ClflError::new(Code::NeedsConsent, "not_logged_in", "not logged in").next("clfl login"))?;
+			let needs = self.needs(&plan, &rep);
+			if !needs.is_subset(&grant.scopes) {
+				return self.click(plan, &rep, needs, None).await;
+			}
+		}
 		for _round in 0..3 {
 			let grant = auth::grant(&self.st)?.ok_or_else(|| ClflError::new(Code::NeedsConsent, "not_logged_in", "not logged in").next("clfl login"))?;
 			let checked = match guard::check(plan.clone(), &rep, &grant, &esc) {
@@ -436,6 +476,11 @@ impl App {
 				Err(problems) => {
 					if let Some(Problem::NeedsScope { scopes }) = problems.iter().find(|p| matches!(p, Problem::NeedsScope { .. }))
 						&& problems.len() == 1 {
+							// a scope some write is known to need never enters the login by derivation
+							if plan.writes() || scopes.iter().any(|s| rep.write_capable(s)) {
+								let needs = self.needs(&plan, &rep);
+								return self.click(plan, &rep, needs, None).await;
+							}
 							match self.consent(scopes.clone(), &plan, &grant).await? {
 								Consented::Retry => {
 									(mcp, rep) = self.connect().await?;
@@ -457,16 +502,24 @@ impl App {
 						let _ = history::set_last(&self.st, &Last { phrase: history::phrase(&done.said.split_whitespace().map(String::from).collect::<Vec<_>>()), op: op.id.clone(), name: op.name.clone() });
 					}
 					let name = done.steps[0].name.clone();
-					let human = if done.writes() { format!("ran {}: {}", done.id, pyjson(value)) } else { render::table(value) };
-					return Ok(Reply::new(
-						Code::Done,
-						json!({"kind": "result", "plan": done.id, "op": name, "args": done.steps[0].args_json(), "notes": done.notes, "reading": done.reading, "value": value,
-							"undo": done.undo.as_ref().map(|_| format!("clfl run {} undo yes", done.id))}),
-						human,
-					));
+					let mut human = if done.writes() { format!("ran {}: {}", done.id, pyjson(value)) } else { render::table(value) };
+					let mut obj = json!({"kind": "result", "plan": done.id, "op": name, "args": done.steps[0].args_json(), "notes": done.notes, "reading": done.reading, "value": value,
+						"undo": done.undo.as_ref().map(|_| format!("clfl run {} undo yes", done.id))});
+					if done.writes() {
+						let until = auth::current(&self.st)?.and_then(|c| c.until);
+						let needs = self.needs(&done, &rep);
+						obj["approval"] = json!({"by": "standing", "scopes": needs, "until": until});
+						human.push_str(&format!("\nran on your standing login ({}; {})", scopes_line(&needs), until_text(until)));
+					}
+					return Ok(Reply::new(Code::Done, obj, human));
 				}
 				Some(Observation::MissingScope { step, scope, .. }) => {
 					self.learn(&done.steps[*step].op, scope)?;
+					if done.writes() || rep.write_capable(scope) {
+						let mut needs = self.needs(&plan, &rep);
+						needs.insert(scope.clone());
+						return self.click(plan, &rep, needs, None).await;
+					}
 					match self.consent(BTreeSet::from([scope.clone()]), &plan, &grant).await? {
 						Consented::Retry => {
 							(mcp, rep) = self.connect().await?;
@@ -540,18 +593,18 @@ impl App {
 				return Ok(Consented::Stop(Reply::new(Code::NeedsConsent, json!({"kind": "error", "code": "consent_declined", "plan": plan.id}), "not granted; nothing ran")));
 			}
 			let sayf = |l: &str| say(false, l);
-			auth::ensure(&missing, Consent::Browser, &self.st, &sayf, &mut notes).await?;
+			auth::ensure(&missing, Consent::Browser { show: None }, Holding::Login { for_secs: None }, &self.st, &sayf, &mut notes).await?;
 			say(false, &format!("granted {ms}."));
 			return Ok(Consented::Retry);
 		}
-		match auth::ensure(&missing, Consent::Pending { plan: Some(plan.id.clone()) }, &self.st, &|_| {}, &mut notes).await? {
+		match auth::ensure(&missing, Consent::Pending { plan: Some(plan.id.clone()) }, Holding::Login { for_secs: None }, &self.st, &|_| {}, &mut notes).await? {
 			Ensured::Pending { url, pending, asking } => Ok(Consented::Stop(Reply::new(
 				Code::NeedsConsent,
 				json!({"kind": "consent", "url": url, "pending": pending, "missingScope": missing.iter().next(), "missing": missing, "granted": grant.scopes, "asking": asking,
 					"plan": plan.id, "next": format!("open url, then: clfl login finish=<redirect url>; then clfl run {} yes", plan.id)}),
 				format!("needs: {ms} (you have {})\nopen: {url}\nthen: clfl login finish=<address you land on>\nthen: clfl run {} yes", scopes_line(&grant.scopes), plan.id),
 			))),
-			Ensured::Granted(..) => Ok(Consented::Retry),
+			Ensured::Login(..) | Ensured::Plan(_) => Ok(Consented::Retry),
 		}
 	}
 
@@ -568,6 +621,13 @@ impl App {
 		if matches!(plan.state, PlanState::Done) {
 			return Err(ClflError::new(Code::Usage, "already_ran", format!("plan {} already ran", plan.id)).next("say it again for a new plan"));
 		}
+		self.run_ref = Some(format!("{id}{}", if self.o.undo { " undo" } else { "" }));
+		// the second step of a plan grant: the address the person's click landed on
+		if let Some(f) = self.o.finish.clone() {
+			let (_, rep) = self.connect().await?;
+			let needs = self.needs(&plan, &rep);
+			return self.click(plan, &rep, needs, Some(f)).await;
+		}
 		if !self.o.yes {
 			if !render::stdin_tty() || self.json {
 				return Ok(Reply::new(Code::Proposed, json!({"kind": "error", "code": "needs_yes", "plan": plan.id, "next": format!("clfl run {id}{} yes", if self.o.undo { " undo" } else { "" })}), format!("say: clfl run {id} yes")));
@@ -581,6 +641,93 @@ impl App {
 		}
 		let (mcp, rep) = self.connect().await?;
 		self.execute(plan, mcp, rep).await
+	}
+
+	/// A plan grant: the server's consent for exactly `scopes`, bound to this plan and its digest.
+	/// The tokens stay in this process, run this plan only, and are revoked when it ends.
+	async fn click(&mut self, plan: Plan, rep: &Repertoire, scopes: BTreeSet<Scope>, finish: Option<String>) -> Result<Reply, ClflError> {
+		let esc = self.lens.as_ref().map(|l| l.escalating.clone()).unwrap_or_default();
+		if let Some(s) = scopes.iter().find(|s| esc.contains(*s)) {
+			return Ok(self.refuse_plan(&plan, rep, vec![Problem::Escalating { scope: s.clone() }]));
+		}
+		let bound = Bound { plan: plan.id.clone(), digest: plan.digest() };
+		let run_ref = self.run_ref.clone().unwrap_or_else(|| plan.id.clone());
+		let terminal = render::stdin_tty() && render::stdout_tty() && !self.json;
+		let how = match finish {
+			Some(f) => Consent::Finish { redirect: f },
+			None if !self.o.headless && auth::can_open_browser() => {
+				// the person sees clfl's plan before the server's page when no terminal showed it
+				let grant = auth::grant(&self.st)?.unwrap_or(auth::Grant { scopes: BTreeSet::new(), expires_at: 0 });
+				say(self.json, &format!("needs: {} - one click in the browser, for this plan only", scopes_line(&scopes)));
+				Consent::Browser { show: (!terminal).then(|| self.plan_text(&plan, rep, &grant, &[])) }
+			}
+			None => Consent::Pending { plan: Some(plan.id.clone()) },
+		};
+		let mut notes = Vec::new();
+		let json = self.json;
+		let sayf = move |l: &str| say(json, l);
+		match auth::ensure(&scopes, how, Holding::Plan(bound), &self.st, &sayf, &mut notes).await? {
+			Ensured::Plan(g) => self.run_held(plan, rep, g).await,
+			Ensured::Pending { url, pending, asking } => {
+				let ms = scopes_line(&scopes);
+				Ok(Reply::new(
+					Code::NeedsConsent,
+					json!({"kind": "consent", "plan": plan.id, "url": url, "pending": pending, "asking": asking, "missing": scopes, "missingScope": scopes.iter().next(),
+						"approval": {"by": "click", "who": "the account owner", "scopes": scopes}, "notes": notes,
+						"next": format!("show the person the plan and this url; only their click runs it. After they click Authorize: clfl run {run_ref} finish=<the address they land on>")}),
+					format!("plan {} needs {ms}, for this plan only: the account owner clicks Authorize on the server's page\nopen: {url}\nthen: clfl run {run_ref} finish=<the address you land on>", plan.id),
+				))
+			}
+			Ensured::Login(..) => unreachable!("a plan consent never returns a login"),
+		}
+	}
+
+	/// Run a plan on its own grant, then give the grant back, whatever happened.
+	async fn run_held(&mut self, plan: Plan, rep: &Repertoire, g: auth::PlanGrant) -> Result<Reply, ClflError> {
+		let scopes = g.scopes();
+		let esc = self.lens.as_ref().map(|l| l.escalating.clone()).unwrap_or_default();
+		let held = auth::Grant { scopes: scopes.clone(), expires_at: 0 };
+		let mut mcp = McpClient::new(&self.st.server(), g.access(), None);
+		let ran = match guard::check(plan.clone(), rep, &held, &esc) {
+			Err(problems) => Err(self.refuse_plan(&plan, rep, problems)),
+			Ok(c) => Ok(runner::run(c, &mut mcp, rep, self.lens.as_ref(), &self.st).await),
+		};
+		let revoked = auth::release(g).await;
+		let mut r = match ran {
+			Err(r) => r,
+			Ok(Err(e)) => Reply::new(e.code, e.json(), e.human()),
+			Ok(Ok((done, obs))) => match obs.last() {
+				Some(Observation::Ok { value, .. }) => Reply::new(
+					Code::Done,
+					json!({"kind": "result", "plan": done.id, "op": done.steps[0].name, "args": done.steps[0].args_json(), "notes": done.notes, "reading": done.reading, "value": value,
+						"undo": done.undo.as_ref().map(|_| format!("clfl run {} undo yes", done.id))}),
+					format!("ran {}: {}", done.id, pyjson(value)),
+				),
+				Some(Observation::MissingScope { step, scope, .. }) => {
+					self.learn(&done.steps[*step].op, scope)?;
+					let next = format!("clfl run {} yes", self.run_ref.clone().unwrap_or_else(|| done.id.clone()));
+					Reply::new(
+						Code::NeedsConsent,
+						json!({"kind": "error", "code": "missing_scope", "plan": done.id, "missingScope": scope, "next": next}),
+						format!("the server also wants {scope} for this; nothing ran. Ask again for a click that covers it: {next}"),
+					)
+				}
+				Some(o) => {
+					let raw = serde_json::to_value(o).unwrap_or_default();
+					Reply::new(Code::Refused, json!({"kind": "error", "code": "refused", "plan": done.id, "observed": raw, "next": format!("clfl show {}", done.id)}), format!("refused by the server: {}", pyjson(&raw)))
+				}
+				None => Reply::new(Code::Usage, json!({"kind": "error", "code": "no_steps"}), "the plan has no steps"),
+			},
+		};
+		if let Some(obj) = r.json.as_object_mut() {
+			obj.insert("approval".into(), json!({"by": "click", "scopes": scopes, "revoked": revoked}));
+		}
+		r.human.push_str(&format!(
+			"\ngave back {} ({})",
+			scopes_line(&scopes),
+			if revoked { "revoked at the server" } else { "the server did not confirm the revoke; the grant ends when its token expires" }
+		));
+		Ok(r)
 	}
 
 	fn show(&self, id: &str) -> Result<Reply, ClflError> {
@@ -713,17 +860,28 @@ fn prov(p: &Provenance) -> String {
 	}
 }
 
-fn login_reply(g: &auth::Grant, plan: Option<String>, notes: Vec<String>) -> Reply {
+fn until_text(until: Option<u64>) -> String {
+	match until {
+		Some(u) => format!("ends in {} min", u.saturating_sub(auth::now()).div_ceil(60)),
+		None => "until clfl login narrows it or clfl logout".into(),
+	}
+}
+
+fn login_reply(st: &Store, g: &auth::Grant, plan: Option<String>, notes: Vec<String>) -> Reply {
 	let s = scopes_line(&g.scopes);
+	let until = auth::current(st).ok().flatten().and_then(|c| c.until);
 	let next = plan.as_ref().map(|p| format!("clfl run {p} yes"));
 	let mut human = format!("logged in; scopes: {s}");
+	if until.is_some() {
+		human.push_str(&format!(" ({})", until_text(until)));
+	}
 	if let Some(n) = &next {
 		human.push_str(&format!("\nnext: {n}"));
 	}
 	for n in &notes {
 		human = format!("{n}\n{human}");
 	}
-	Reply::new(Code::Done, json!({"kind": "login", "scopes": g.scopes, "expires_in": g.expires_at.saturating_sub(auth::now()), "plan": plan, "notes": notes, "next": next}), human)
+	Reply::new(Code::Done, json!({"kind": "login", "scopes": g.scopes, "expires_in": g.expires_at.saturating_sub(auth::now()), "until": until, "plan": plan, "notes": notes, "next": next}), human)
 }
 
 #[cfg(test)]

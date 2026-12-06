@@ -81,6 +81,10 @@ impl Repertoire {
 	pub fn op(&self, id: &str) -> Option<&Op> {
 		self.ops.iter().find(|o| o.id == id)
 	}
+	/// Some write op is known to need `s` (from discovery, a lens, or a learned refusal).
+	pub fn write_capable(&self, s: &str) -> bool {
+		self.ops.iter().any(|o| o.effect.writes() && o.needs.as_ref().is_some_and(|n| n.contains(s)))
+	}
 }
 
 /// Split a name or sentence into lowercase word tokens: `list_dns_records`, `listDnsRecords` and

@@ -1,6 +1,6 @@
 # 0012. A write's yes is the server's consent click, and no write scope stays at rest
 
-Status: proposed (2026-12-05). Not built. Guilherme decides. If accepted it supersedes one sentence of [0005](0005-plans-are-data.md) ("or an agent calls `run <plan> yes`") and finishes [0007](0007-scopes-from-plan.md).
+Status: accepted (2026-12-06, Guilherme approved the direction) and built: plan grants on a fresh client per plan, standing scopes by `clfl login <scope ...> [for <time>]`, `yes` as a request. Drill evidence and the deviations from the text below are in "Built, and what the drills said" at the end. It supersedes one sentence of [0005](0005-plans-are-data.md) ("or an agent calls `run <plan> yes`") and finishes [0007](0007-scopes-from-plan.md).
 
 ## Context
 
@@ -88,7 +88,7 @@ An agent with no browser, or after the wait runs out:
 ```
 $ clfl run p3qd yes
 {"kind":"consent","plan":"p3qd","url":"https://.../authorize?...","pending":"c91x","approval":{"by":"click","who":"the account owner"},
- "next":"show the person the plan and this url; after they approve: clfl run p3qd finish=<address they land on>"}        exit 3
+ "next":"show the person the plan and this url; after they click Authorize: clfl run p3qd finish=<address they land on>"}        exit 3
 $ clfl run p3qd finish=<address>
 {"kind":"result", ...}
 ```
@@ -101,7 +101,7 @@ $ clfl run p7k2 yes                  (anyone, until the end)
 {"kind":"result", ..., "approval":{"by":"standing","scopes":["dns.write"],"until":1796490000}}
 ```
 
-Help text: "Only `clfl run <plan> yes` runs it" becomes "A write runs when the account owner approves it on the server's consent page; `clfl run <plan> yes` asks for that."
+Help text: "Only `clfl run <plan> yes` runs it" becomes "A write runs when the account owner authorizes it on the server's consent page (the button is labelled Authorize); `clfl run <plan> yes` asks for that."
 
 ## Minimal code surface
 
@@ -160,3 +160,25 @@ Journeys that change: `intent-run` and `intent-undo-run` (each needs its own con
 2. **Do two grants of one client coexist on the live server, and does revoking one leave the other?** The fake says yes and the code assumes it. Drill: with a read login live, authorize a second grant, revoke it, and read with the first.
 3. **What does the round trip cost in seconds, and does authorize rate-limit?** (A concurrent refresh already got a 429.) Drill: time `y` to result on the live server for five writes in a row.
 4. **Does a model with a pty answer `run it? [y/N]` under a standing scope?** Drill: a pty witness on T6 with the standing setup. It decides whether the terminal prompt may count for anything there.
+
+## Built, and what the drills said
+
+**Drill 1 and 2, run by Guilherme on the live server on 2026-12-06** (`scripts/probe-consent-repeat.py`, read scope `user:read offline_access`, one client authorized twice):
+
+- The consent page showed on the repeat authorize of the same client and scopes (17.4 s and 27.8 s to the callback, his answer both times: shown). Open question 1 is answered: the click is real on every authorize.
+- Two grants on one client do not coexist: before any revoke, the first grant's token was already refused (`both_work_before: [false, true]`). Issuing a second grant to a client ends the first. Open question 2 is answered the other way from the fake, which modelled coexistence.
+- The server widened both grants: asked `user:read offline_access`, granted `user:read offline_access account:read`.
+
+What follows from the evidence, as built:
+
+- **A plan grant never uses the login's client.** On the login's client it would end the person's login. Every plan grant registers a fresh client (`auth::PLAN_CLIENT = Fresh`). A shared "plan client" registered once would also be sound only if plans on it were serialised, because a second plan's grant would end a plan still running; fresh registration needs no lock and two plans cannot touch each other. `PlanClient::Reuse` stays as the one-line switch, should DCR ever be rate-limited.
+- **A widened grant is accepted.** The guard checks that the held grant covers the plan's scopes, never that it equals what was asked. The reply names what the server actually granted (`approval.scopes`), so a widening is visible.
+- The fake now models the consent page (`fake_server.py --consent shown|silent`, `fake_browser.py` clicks it), but it still lets grants of one client coexist. clfl no longer relies on that either way.
+
+Deviations from the decision text, each with its reason:
+
+- **The end of a standing login revokes the whole login**, rather than narrowing it to the read scopes. Narrowing needs a refresh with a smaller `scope`, which is not measured on Cloudflare. `clfl login` starts a new login after that, and the reply says so (`login_ended`).
+- **A plan grant asks for no `offline_access`**: it lives for one plan and needs no refresh token.
+- `Consent`, `Ensured` and `Holding` are as sketched. `ensure` takes the `Holding`, and `finish` checks the bound plan and digest before it exchanges the code. `Token::Held` is `McpClient::new(server, token, None)`, a client without a store, so it never refreshes from the login.
+
+Still open: question 3 (cost and rate limits of a round trip per write) and question 4 (a pty witness under a standing scope). eval/agents T5 and T6 have not moved to a read-only login yet.

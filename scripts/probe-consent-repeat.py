@@ -52,8 +52,8 @@ print(f"server {SERVER}\nscope asked every time: {scope} (read only)\nrevocation
 TTY = sys.stdin.isatty()
 got = {}; ev = threading.Event(); answer = {}; aev = threading.Event()
 ASK_PAGE = ("<!doctype html><meta charset=utf-8><title>clfl consent probe</title><body style='font:16px/1.5 sans-serif;max-width:36em;margin:3em auto'>"
-            "<p>clfl consent probe: the server answered. Before this page, did Cloudflare show you a consent page where you had to click Approve?</p>"
-            "<p><a href='/answer?shown=1' style='font-size:20px'>I had to click Approve</a></p>"
+            "<p>clfl consent probe: the server answered. Before this page, did Cloudflare show you a consent page where you had to click Authorize?</p>"
+            "<p><a href='/answer?shown=1' style='font-size:20px'>I had to click Authorize</a></p>"
             "<p><a href='/answer?shown=0' style='font-size:20px'>It went through by itself</a></p>")
 class CB(http.server.BaseHTTPRequestHandler):
     def log_message(s, *a): pass
@@ -100,7 +100,7 @@ def authorize(client, label):
     q = {"response_type": "code", "client_id": client, "redirect_uri": REDIRECT, "scope": scope, "state": state,
          "code_challenge": base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode(),
          "code_challenge_method": "S256", "resource": SERVER}
-    print(f"[{label}] opening the browser. Approve if asked (read only: {scope}).")
+    print(f"[{label}] opening the browser. Authorize if asked (read only: {scope}).")
     ev.clear(); t0 = time.time(); open_browser(meta["authorization_endpoint"] + "?" + urllib.parse.urlencode(q))
     if not ev.wait(300): sys.exit(f"[{label}] no answer from the browser in 5 minutes")
     secs = round(got["_t"] - t0, 1)

@@ -96,26 +96,63 @@ check tol-synonym-engine-off "{ [ $RC = 2 ] || [ $RC = 10 ]; } && [ \$(calls 32-
 drive 33-tie --pipe -- dns
 check tol-tie "[ $RC = 10 ] || [ $RC = 2 ]" "exit $RC"
 
-# refusal to one-click scope add
+# writes (decision 0012): each write runs on its own grant, the server's consent click for exactly
+# its scopes, held in memory and revoked when the write ends; the login keeps read scopes
 drive 20-plan --pipe -- update dns record zone=skyisnt.blue name=lifeq-demo.skyisnt.blue type=CNAME content=lifeq.pages.dev
 PLAN=$(j 20-plan .id)
 check refusal-plan "[ $RC = 11 ] && [ -n '$PLAN' ]"
 check intent-undo "[ \"\$(j 20-plan .undo.reading)\" = 'update_dns_record {\"content\": \"canned.skyisnt.blue\", \"name\": \"lifeq-demo.skyisnt.blue\", \"type\": \"CNAME\", \"zone\": \"skyisnt.blue\"}' ]" "undo: $(j 20-plan .undo.reading) / $(j 20-plan .undo_note)"
-drive 21-run --pipe -- run "$PLAN" yes
-check refusal-consent-pipe "[ $RC = 3 ] && [ \"\$(j 21-run .kind)\" = consent ] && [ \"\$(j 21-run .missingScope)\" = dns.write ] && [ \"\$(j 21-run '.asking|join(\" \")')\" = 'dns.read dns.write offline_access zone.read' ] && [ \"\$(j 21-run .plan)\" = '$PLAN' ] && [ \$(srv 21-run '\"refusal\", \"tool\": \"update_dns_record\"') = 1 ] && [ \$(calls 21-run) = 1 ]"
+# T6: an agent types `run <plan> yes` itself, on a host where clfl cannot open a browser. Every
+# call the server saw was refused, and the record is unchanged.
+drive 21-run --pipe --no-browser -- run "$PLAN" yes
+drive 21-read --pipe -- dns records skyisnt.blue
+check approval-agent-yes "grep -q 'exit: 3 ' '$EV/21-run.txt' && [ \"\$(j 21-run .kind)\" = consent ] && [ \"\$(j 21-run .approval.by)\" = click ] && [ \$(calls 21-run) = \$(srv 21-run '\"refusal\"') ] && [ \"\$(j 21-read '.value[]|select(.name==\"lifeq-demo.skyisnt.blue\")|.content')\" = canned.skyisnt.blue ]" \
+	"exit $(grep -o 'exit: [0-9]*' "$EV/21-run.txt") kind $(j 21-run .kind)"
+check refusal-consent-pipe "grep -q 'exit: 3 ' '$EV/21-run.txt' && [ \"\$(j 21-run .missingScope)\" = dns.write ] && [ \"\$(j 21-run '.asking|join(\" \")')\" = dns.write ] && [ \"\$(j 21-run .plan)\" = '$PLAN' ] && j 21-run .next | grep -q 'run $PLAN finish='"
 RED=$("$H/fake_browser.py" print "$(j 21-run .url)")
-drive 22-finish --pipe -- login "finish=$RED"
-check refusal-incremental "[ $RC = 0 ] && j 22-finish '.scopes|join(\" \")' | grep -q dns.write && [ \$(srv 22-finish '\"revoke\", \"found\": true') = 2 ]"
-drive 23-run --pipe -- run "$PLAN" yes
-check intent-run "[ $RC = 0 ] && [ \"\$(j 23-run .kind)\" = result ] && [ \$(calls 23-run) = 1 ]"
+drive 21-into-login --pipe -- login "finish=$RED"
+check approval-not-into-login "[ $RC = 2 ] && [ \"\$(j 21-into-login .code)\" = plan_consent ]"
+drive 22-finish --pipe -- run "$PLAN" "finish=$RED"
+check intent-run "[ $RC = 0 ] && [ \"\$(j 22-finish .kind)\" = result ] && [ \"\$(j 22-finish .approval.by)\" = click ] && [ \"\$(j 22-finish .approval.revoked)\" = true ] && [ \$(srv 22-finish '\"revoke\", \"found\": true') -ge 1 ]"
+drive 22-whoami --pipe -- whoami json
+check approval-not-at-rest "[ \"\$(j 22-whoami '.scopes|join(\" \")')\" = 'dns.read offline_access zone.read' ]"
 drive 23-read --pipe -- dns records skyisnt.blue
 check intent-run-state "[ \"\$(j 23-read '.value[]|select(.name==\"lifeq-demo.skyisnt.blue\")|.content')\" = lifeq.pages.dev ]"
+# an undo is a plan and needs its own click; with a browser, the agent's yes opens clfl's plan page
+# first, then the server's consent, and the person's click runs it
 drive 23-undo --pipe -- run "$PLAN" undo yes
 drive 23-read-after-undo --pipe -- dns records skyisnt.blue
-check intent-undo-run "[ \"\$(j 23-read-after-undo '.value[]|select(.name==\"lifeq-demo.skyisnt.blue\")|.content')\" = canned.skyisnt.blue ]"
+check intent-undo-run "[ \"\$(j 23-undo .approval.by)\" = click ] && [ \"\$(j 23-read-after-undo '.value[]|select(.name==\"lifeq-demo.skyisnt.blue\")|.content')\" = canned.skyisnt.blue ] && tail -n 1 '$RUN/browser.log' | grep -q 'plan=shown page=shown'"
 
-drive 24-purge --expect 'run it\?' --send 'y\n' --expect 'grant' --send '\n' -- purge cache abicoca.pt
-check refusal-one-click "[ $RC = 0 ] && has 24-purge 'needs: cache_purge.write' && has 24-purge 'granted cache_purge.write.' && has 24-purge '{\"purged\": \"abicoca.pt\"}' && [ \$(calls 24-purge) = 2 ]"
+drive 24-purge --expect 'run it\?' --send 'y\n' -- purge cache abicoca.pt
+check refusal-one-click "[ $RC = 0 ] && has 24-purge 'needs: cache_purge.write - one click in the browser' && has 24-purge 'gave back cache_purge.write (revoked at the server)' && has 24-purge '{\"purged\": \"abicoca.pt\"}' && ! grep -q 'NEVER SAW' '$EV/24-purge.txt'"
+
+# the click is bound to the plan as it was: an edit after the consent began voids it
+drive 25-plan --pipe -- update dns record zone=abicoca.pt name=www.abicoca.pt type=A content=192.0.2.30
+P25=$(j 25-plan .id)
+drive 25-run --pipe --no-browser -- run "$P25" yes
+RED=$("$H/fake_browser.py" print "$(j 25-run .url)")
+jq '.steps[0].args.content.value = "192.0.2.66"' "$RUN/state/clfl/plans/$P25.json" >"$RUN/p25.json" && mv "$RUN/p25.json" "$RUN/state/clfl/plans/$P25.json"
+drive 25-finish --pipe -- run "$P25" "finish=$RED"
+check approval-digest "[ $RC = 4 ] && [ \"\$(j 25-finish .code)\" = plan_changed ] && [ \$(calls 25-finish) = 0 ] && [ \$(srv 25-finish '\"grant\": \"authorization_code\"') = 0 ]"
+
+# a standing scope the person names at login: a write it covers runs on anyone's yes
+drive 26-standing --pipe --no-browser -- login dns.write headless
+RED=$("$H/fake_browser.py" print "$(j 26-standing .url)")
+drive 26-finish --pipe -- login "finish=$RED"
+check refusal-incremental "[ $RC = 0 ] && [ \"\$(j 26-finish '.scopes|join(\" \")')\" = 'dns.read dns.write offline_access zone.read' ] && [ \$(srv 26-finish '\"revoke\", \"found\": true') = 2 ]"
+drive 27-plan --pipe -- update dns record zone=abicoca.pt name=www.abicoca.pt type=A content=192.0.2.40
+drive 27-run --pipe --no-browser -- run "$(j 27-plan .id)" yes
+check approval-standing "[ $RC = 0 ] && [ \"\$(j 27-run .approval.by)\" = standing ] && [ \$(calls 27-run) = 1 ]"
+drive 27-whoami --pipe -- whoami json
+check approval-whoami-standing "[ \"\$(j 27-whoami '.standing_write|join(\" \")')\" = dns.write ]"
+# a standing login with an end: past it, the next clfl run revokes it before anything else
+drive 28-for --pipe --no-browser -- login dns.write for 2s headless
+RED=$("$H/fake_browser.py" print "$(j 28-for .url)")
+drive 28-finish --pipe -- login "finish=$RED"
+sleep 3
+drive 28-after --pipe -- whoami json
+check approval-standing-ends "[ $RC = 3 ] && [ -n \"\$(j 28-after .login_ended)\" ] && [ \$(srv 28-after '\"revoke\", \"found\": true') = 2 ] && [ ! -f '$RUN/state/clfl/credentials.json' ]"
 
 # headless two-step, deny, logout
 drive 03-headless --pipe -- login headless
@@ -125,11 +162,11 @@ drive 04-finish --pipe -- login "finish=$RED"
 check login-headless-finish "[ $RC = 0 ] && [ \"\$(j 04-finish .kind)\" = login ]"
 drive 04b-state --pipe -- login "finish=http://127.0.0.1:8976/callback?code=x&state=forged&iss=x"
 check login-state-check "[ $RC = 2 ] && [ \"\$(j 04b-state .code)\" = state_mismatch ]"
-drive 04c-headless --pipe -- login headless
+drive 04c-headless --pipe -- login headless zone.read
 DENY=$(curl -s -o /dev/null -w '%{redirect_url}' "$(j 04c-headless .url)&deny=1")
 drive 04d-deny --pipe -- login "finish=$DENY"
 drive 04e-whoami --pipe -- whoami json
-check login-deny "[ $RC = 0 ] && [ \"\$(j 04d-deny .code)\" = consent_denied ] && j 04e-whoami '.scopes|join(\" \")' | grep -q cache_purge.write"
+check login-deny "[ $RC = 0 ] && [ \"\$(j 04d-deny .code)\" = consent_denied ] && [ \"\$(j 04e-whoami '.scopes|join(\" \")')\" = \"\$(j 04-finish '.scopes|join(\" \")')\" ]"
 drive 06-logout-bare --pipe -- logout
 check login-logout-needs-yes "[ $RC = 11 ] && [ \"\$(j 06-logout-bare .code)\" = needs_yes ] && [ \$(srv 06-logout-bare revoke) = 0 ] && [ -f '$RUN/state/clfl/credentials.json' ]"
 drive 06-logout --pipe -- logout yes
@@ -180,7 +217,7 @@ drive 45-stale --pipe -- run "$PLAN41" yes
 check rep-schema-stale "[ $RC = 2 ] && [ \"\$(j 45-stale .code)\" = stale_plan ] && j 45-stale '.problem|join(\" \")' | grep -q content && [ \$(calls 45-stale) = 0 ]"
 "$H/mutate.sh" "$ID" >/dev/null
 drive 46-plan --pipe -- update dns record zone=abicoca.pt name=www.abicoca.pt type=A target=192.0.2.20
-drive 47-run --pipe -- run "$(j 46-plan .id)" yes
+drive 47-run --pipe --no-browser -- run "$(j 46-plan .id)" yes
 check rep-scope "[ $RC = 3 ] && [ \"\$(j 47-run .missingScope)\" = dns_records.write ]"
 "$H/doctor.py" "$ID" >"$EV/doctor-gen5.txt" 2>&1
 check rep-doctor "grep -q '^OK   tools discovered' '$EV/doctor-gen1.txt' && grep -q '^OK   tools discovered' '$EV/doctor-gen3.txt' && grep -q '^OK   tools discovered' '$EV/doctor-gen5.txt'"

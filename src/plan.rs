@@ -115,6 +115,12 @@ impl Plan {
 	pub fn writes(&self) -> bool {
 		self.steps.iter().any(|s| s.effect.writes())
 	}
+	/// sha256 over (op, args) of every step: what a plan grant's click is bound to.
+	pub fn digest(&self) -> String {
+		use sha2::{Digest, Sha256};
+		let v: Vec<(String, Value)> = self.steps.iter().map(|s| (s.op.clone(), s.args_json())).collect();
+		store::hex(&Sha256::digest(serde_json::to_vec(&v).expect("json")))
+	}
 	pub fn by_model(&self) -> bool {
 		self.steps.iter().any(|s| s.args.values().any(|a| a.from.by_model()))
 	}

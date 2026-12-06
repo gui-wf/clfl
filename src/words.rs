@@ -13,6 +13,10 @@ pub struct Opts {
 	pub engine_off: bool,
 	pub headless: bool,
 	pub account: Option<String>,
+	/// `finish=<address>`: the address a consent landed on (`login finish=`, `run <plan> finish=`).
+	pub finish: Option<String>,
+	/// `login <scopes> for 2h`: how long a standing login lasts.
+	pub for_secs: Option<u64>,
 	/// How option words were read, when not exact ("--dyr-run" read as dry run).
 	pub notes: Vec<String>,
 }
@@ -67,6 +71,11 @@ pub fn take_options(argv: &[String], o: &mut Opts) -> Vec<String> {
 			i += 2;
 			continue;
 		}
+		if lw.starts_with("finish=") || lw.starts_with("--finish=") {
+			o.finish = w.split_once('=').map(|x| x.1.to_string());
+			i += 1;
+			continue;
+		}
 		if let Some(v) = lw.strip_prefix("account=").or_else(|| lw.strip_prefix("--account=")) {
 			o.account = Some(v.to_string());
 			i += 1;
@@ -99,6 +108,22 @@ pub fn take_options(argv: &[String], o: &mut Opts) -> Vec<String> {
 	rest
 }
 
+/// `2h`, `30m`, `90s`, `1d`, `2hours`, `45 min`: seconds. A bare number is minutes.
+pub fn duration(s: &str) -> Option<u64> {
+	let s = s.trim().to_lowercase();
+	let n: String = s.chars().take_while(|c| c.is_ascii_digit()).collect();
+	let unit = s[n.len()..].trim();
+	let k = match unit.chars().next() {
+		None => 60,
+		Some('s') => 1,
+		Some('m') => 60,
+		Some('h') => 3600,
+		Some('d') => 86400,
+		_ => return None,
+	};
+	n.parse::<u64>().ok().filter(|v| *v > 0).map(|v| v * k)
+}
+
 const METHODS: &[&str] = &["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD"];
 
 pub fn parse(argv: &[String]) -> (Command, Opts) {
@@ -110,9 +135,15 @@ pub fn parse(argv: &[String]) -> (Command, Opts) {
 		"help" | "--help" | "-h" | "-?" | "usage" if tail.is_empty() => Command::Help,
 		"server" => Command::Server(tail.first().cloned()),
 		"login" => {
-			let finish = tail.iter().find_map(|x| x.strip_prefix("finish=").map(String::from));
-			let scopes = tail.iter().filter(|x| !x.starts_with("finish=")).cloned().collect();
-			Command::Login { scopes, finish }
+			let mut scopes = tail.clone();
+			// `for 2h` (or `for 2 hours`) at the end: a standing login with an end
+			if let Some(i) = scopes.iter().rposition(|x| x.eq_ignore_ascii_case("for"))
+				&& let Some(secs) = duration(&scopes[i + 1..].join(""))
+			{
+				o.for_secs = Some(secs);
+				scopes.truncate(i);
+			}
+			Command::Login { scopes, finish: o.finish.clone() }
 		}
 		"logout" => Command::Logout,
 		"whoami" => Command::Whoami,
@@ -157,6 +188,11 @@ mod tests {
 		assert!(matches!(p("help me list zones").0, Command::Intent { .. }));
 		assert!(matches!(p("show dns entries abicoca.pt").0, Command::Intent { .. }));
 		assert_eq!(p("login finish=http://x/cb?code=1").0, Command::Login { scopes: vec![], finish: Some("http://x/cb?code=1".into()) });
+		assert_eq!(p("run p1a2 finish=http://x/cb?code=A").1.finish.as_deref(), Some("http://x/cb?code=A"));
+		let (c, o) = p("login dns.write for 2h");
+		assert_eq!(c, Command::Login { scopes: vec!["dns.write".into()], finish: None });
+		assert_eq!(o.for_secs, Some(7200));
+		assert_eq!(p("login dns.write for 90 s").1.for_secs, Some(90));
 	}
 	#[test]
 	fn intent_words_are_not_taken_as_flags() {

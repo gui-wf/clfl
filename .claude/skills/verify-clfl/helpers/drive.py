@@ -2,7 +2,7 @@
 #! nix-shell -i python3 -p python3
 """Drive the clfl under test like a user, and record evidence for one step.
 
-  drive.py <run-id> <step> [--pipe] [--timeout S] [--expect REGEX --send TEXT]... -- <clfl words...>
+  drive.py <run-id> <step> [--pipe] [--no-browser] [--timeout S] [--expect REGEX --send TEXT]... -- <clfl words...>
 
 Default: clfl runs on a fresh PTY (it sees a terminal, as a person's shell). --pipe: stdout is a
 pipe (what an agent sees: JSON replies). Each --expect waits for REGEX in the output so far, then
@@ -21,11 +21,12 @@ def main():
     if "--" not in a: sys.exit(__doc__)
     i = a.index("--"); opts, words = a[:i], a[i + 1:]
     run, step = opts[0], opts[1]; opts = opts[2:]
-    pipe, timeout, script = False, 60.0, []
+    pipe, timeout, script, nobrowser = False, 60.0, [], False
     while opts:
         o = opts.pop(0)
         if o == "--pipe": pipe = True
         elif o == "--timeout": timeout = float(opts.pop(0))
+        elif o == "--no-browser": nobrowser = True
         elif o == "--expect": script.append([opts.pop(0), None])
         elif o == "--send": script[-1][1] = opts.pop(0).encode().decode("unicode_escape")
         else: sys.exit(f"unknown option {o}")
@@ -33,6 +34,7 @@ def main():
     env = dict(l.split("=", 1) for l in open(f"{R}/env").read().splitlines() if "=" in l)
     for k in ("PATH", "LANG", "NIX_PATH"):  # NIX_PATH: nix-shell shebangs (the stand-in) need it
         if k in os.environ: env[k] = os.environ[k]
+    if nobrowser: env.pop("BROWSER", None)  # an agent on a host where clfl cannot open a browser
     env["TERM"] = "xterm-256color"; env["COLUMNS"] = "120"; env["LINES"] = "40"
     # clfl's store must be this run's private tree, never the real ~/.config, ~/.local/state, ~/.cache
     for k in ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"):

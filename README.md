@@ -7,7 +7,7 @@ $ clfl point lifeq-demo at lifeq.pages.dev
 I read this as: set DNS record lifeq-demo.skyisnt.blue to CNAME lifeq.pages.dev
   now:   CNAME lifeq-demo -> canned.skyisnt.blue (proxied)
   after: CNAME lifeq-demo -> lifeq.pages.dev (proxied)
-  needs: dns.write (you have dns.read) - one click in the browser
+  needs: dns.write - one click in the browser, for this plan only
   undo:  clfl run p7k2 undo
 run it? [y/N]
 ```
@@ -24,8 +24,8 @@ People do not type operation ids. They type "point x at y", misspell the zone, c
 
 - **You say it in your words.** Typos, synonyms, "like the other one but for staging". clfl answers with what it understood, in its words, before it touches anything.
 - **Reads just happen.** A read declares nothing, so clfl runs it and tells you how it read your request. If that was wrong, say so, and clfl remembers.
-- **Writes wait for you.** Every write is a plan: shown, checked against the server's own schema, then run on your yes. Where clfl can read the old state first, the plan carries its undo.
-- **You click once, for what this task needs.** clfl asks for the scopes your request needs and nothing more. Scopes you no longer need are revoked, not left lying around.
+- **Writes wait for you.** Every write is a plan: shown, checked against the server's own schema, then run only when you click Authorize on Cloudflare's own consent page, for that plan only. An agent typing `yes` asks for that click; it cannot give it. Where clfl can read the old state first, the plan carries its undo.
+- **You click once, for what this task needs.** clfl asks for the scopes your request needs and nothing more. A write's scope is revoked the moment the write ends, so your stored login holds read scopes only. For a batch or automation, name a write scope yourself: `clfl login dns.write for 2h`.
 - **A refusal is a clue, not a dead end.** A missing scope, an unknown field, a path that does not exist: each one goes back into the next attempt.
 - **It asks instead of guessing.** When two readings are close, you get a short numbered choice. You answer with a number.
 - **An agent gets the same thing as JSON.** Same plans, same questions, same refusals, with stable codes.
