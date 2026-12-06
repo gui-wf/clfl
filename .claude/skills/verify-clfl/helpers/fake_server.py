@@ -6,8 +6,10 @@ OAuth, shaped like Cloudflare's workers-oauth-provider:
   GET  /.well-known/oauth-authorization-server   metadata with scopes_supported
   GET  /.well-known/oauth-protected-resource
   POST /register     DCR (public client, token_endpoint_auth_method none)
-  GET  /authorize    the "consent click": auto-approves and 302s to redirect_uri with code+state+iss.
-                     ?deny=1 returns error=access_denied. Exact redirect_uri match (port included).
+  GET  /authorize    the consent page (HTML with approve and deny links to /authorize/decide), which
+                     302s to redirect_uri with code+state+iss. --consent silent: a repeat for the same
+                     client and scopes skips the page. ?deny=1 returns error=access_denied at once.
+                     Exact redirect_uri match (port included). Every grant is separate (own tokens).
   POST /token        authorization_code (PKCE S256 required, resource checked) and refresh_token.
                      Refresh rotation with one-step grace: the previous refresh token keeps working
                      until the newer one is used once, then it dies.
@@ -91,6 +93,7 @@ class State:
         s.zones = {"skyisnt.blue": [{"name": "lifeq-demo.skyisnt.blue", "type": "CNAME", "content": "canned.skyisnt.blue"}],
                    "abicoca.pt": [{"name": "abicoca.pt", "type": "A", "content": "192.0.2.10"}]}
         s.purges = []
+        s.tickets, s.approved = {}, set()
         s.set_gen(gen)
     def set_gen(s, g):
         s.gen = g; s.tools, s.scopes, s.applied = repertoire(g)
@@ -103,6 +106,9 @@ class State:
                    "tools": [t["name"] for t in s.tools]}, open(os.path.join(s.dir, "store.json"), "w"), indent=1)
 
 LENS = False
+# "shown": every authorize shows the page (the person clicks). "silent": a repeat authorize of the same
+# client and scopes passes without the page, as a provider that remembers consent would.
+CONSENT = "shown"
 
 def b64(b): return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 
@@ -139,6 +145,26 @@ class H(http.server.BaseHTTPRequestHandler):
             c = st.clients.get(q.get("client_id"))
             if not c or q.get("redirect_uri") not in c["redirect_uris"]: return s.send(400, {"error": "invalid_request", "error_description": "unknown client or redirect_uri"})
             if q.get("code_challenge_method") != "S256" or not q.get("code_challenge"): return s.send(400, {"error": "invalid_request", "error_description": "PKCE S256 required"})
+            key = (c["client_id"], " ".join(sorted(q.get("scope", "").split())))
+            if not q.get("deny") and not (CONSENT == "silent" and key in st.approved):
+                # the consent page: nothing is issued until the person follows its approve link
+                t = secrets.token_urlsafe(12); st.tickets[t] = dict(q)
+                st.log({"m": "consent_page", "scope": q.get("scope", "")})
+                page = (f'<html><body><p>Allow {c["client_name"]} to: {q.get("scope", "")}</p>'
+                        f'<a id="approve" href="/authorize/decide?t={t}">Approve</a> <a id="deny" href="/authorize/decide?t={t}&amp;deny=1">Deny</a></body></html>')
+                return s.send(200, page.encode(), "text/html")
+            return s.decide(q, c, shown=False)
+        if u.path == "/authorize/decide":
+            t = st.tickets.pop(q.get("t", ""), None)
+            if not t: return s.send(400, {"error": "invalid_request", "error_description": "unknown consent ticket"})
+            if q.get("deny"): t["deny"] = "1"
+            return s.decide(t, st.clients[t["client_id"]], shown=True)
+        if u.path == "/_admin/store":
+            st.dump(); return s.send(200, open(os.path.join(st.dir, "store.json"), "rb").read())
+        s.send(404, {"error": "not_found"})
+
+    def decide(s, q, c, shown):
+            st = s.st
             ret = {"state": q.get("state", ""), "iss": s.origin}
             if q.get("deny"): ret["error"] = "access_denied"
             else:
@@ -149,11 +175,9 @@ class H(http.server.BaseHTTPRequestHandler):
                     st.codes[code] = {"client": c["client_id"], "redirect": q["redirect_uri"], "challenge": q["code_challenge"],
                                       "scope": q.get("scope", ""), "resource": q.get("resource"), "exp": time.time() + 300}
                     ret["code"] = code
-            st.log({"m": "consent", "scope": q.get("scope", ""), "result": "denied" if "error" in ret else "approved"})
+            if "code" in ret: st.approved.add((c["client_id"], " ".join(sorted(q.get("scope", "").split()))))
+            st.log({"m": "consent", "scope": q.get("scope", ""), "shown": shown, "result": "denied" if "error" in ret else "approved"})
             return s.send(302, b"", "text/plain", [("Location", q["redirect_uri"] + "?" + urllib.parse.urlencode(ret))])
-        if u.path == "/_admin/store":
-            st.dump(); return s.send(200, open(os.path.join(st.dir, "store.json"), "rb").read())
-        s.send(404, {"error": "not_found"})
 
     def issue(s, grant):
         a, r = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
@@ -286,8 +310,8 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--state", required=True); ap.add_argument("--port", type=int, default=0)
     ap.add_argument("--generation", type=int, default=0); ap.add_argument("--ttl", type=int, default=3600)
-    ap.add_argument("--lens", action="store_true")
-    a = ap.parse_args(); global LENS; LENS = a.lens; os.makedirs(a.state, exist_ok=True)
+    ap.add_argument("--lens", action="store_true"); ap.add_argument("--consent", choices=["shown", "silent"], default="shown")
+    a = ap.parse_args(); global LENS, CONSENT; LENS = a.lens; CONSENT = a.consent; os.makedirs(a.state, exist_ok=True)
     H.st = State(a.state, a.generation, a.ttl); H.st.dump()
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", a.port), H)
     port = srv.server_address[1]

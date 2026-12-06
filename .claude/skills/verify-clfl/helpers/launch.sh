@@ -13,7 +13,7 @@ R=/tmp/clfl-verify-$ID
 EV=${CLFL_EVIDENCE_ROOT:-$HOME/projects/clfl/.verify/evidence}/$ID
 [ -e "$R" ] && { echo "run dir $R exists; pick another id or run cleanup.sh $ID" >&2; exit 1; }
 mkdir -p "$R"/{server,home,config,state,cache,runtime} "$EV"; chmod 700 "$R"/runtime
-setsid "$H/fake_server.py" --state "$R/server" --generation "$GEN" --ttl "${FAKE_TTL:-3600}" ${FAKE_LENS:+--lens} >"$R/server.log" 2>&1 &
+setsid "$H/fake_server.py" --state "$R/server" --generation "$GEN" --ttl "${FAKE_TTL:-3600}" ${FAKE_LENS:+--lens} --consent "${FAKE_CONSENT:-shown}" >"$R/server.log" 2>&1 &
 echo $! >"$R/server.pid"
 for _ in $(seq 100); do [ -s "$R/server/port" ] && break; sleep 0.2; done
 PORT=$(cat "$R/server/port")
