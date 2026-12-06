@@ -33,10 +33,93 @@ pub fn pyjson(v: &Value) -> String {
 	}
 }
 
+/// About 2000 tokens: what a read reply's rows may take before columns, then rows, are left out.
+/// A small local model's whole window can be 4096 tokens; 20 zones in full are about 7000.
+pub const ROWS_BUDGET: usize = 6000;
+
+fn blank(x: &Value) -> bool {
+	match x {
+		Value::Null => true,
+		Value::String(s) => s.is_empty(),
+		Value::Array(a) => a.is_empty(),
+		Value::Object(o) => o.is_empty(),
+		_ => false,
+	}
+}
+
+fn size(rows: &[Value]) -> usize {
+	rows.iter().map(|r| r.to_string().len() + 1).sum()
+}
+
+/// A read result shaped for its reader: the rows keep their fields that are plain values (no
+/// nested objects or lists, no nulls or empty strings), in the server's order, and if that is
+/// still over `budget` bytes the last columns, then the last rows, are left out. The envelope
+/// keeps its shape (`.result[]` stays `.result[]`). Returns the note that says what was left out
+/// and how to get it (`full`), or None when nothing was.
+pub fn compact(v: &Value, budget: usize) -> (Value, Option<String>) {
+	let (mut out, key) = match v {
+		Value::Array(_) => (v.clone(), None),
+		Value::Object(o) => match o.iter().find(|(_, x)| x.as_array().is_some_and(|a| a.iter().any(Value::is_object))) {
+			Some((k, _)) => (Value::Object(o.iter().filter(|(_, x)| !blank(x)).map(|(k, x)| (k.clone(), x.clone())).collect()), Some(k.clone())),
+			None => return (v.clone(), None),
+		},
+		_ => return (v.clone(), None),
+	};
+	let arr = match &key {
+		None => out.as_array_mut(),
+		Some(k) => out.get_mut(k).and_then(Value::as_array_mut),
+	}
+	.expect("rows");
+	let n = arr.len();
+	let mut dropped: Vec<String> = Vec::new();
+	let mut cols: Vec<String> = Vec::new();
+	for r in arr.iter_mut() {
+		if let Value::Object(o) = r {
+			for (k, x) in o.iter() {
+				if x.is_object() || x.is_array() {
+					if !blank(x) && !dropped.contains(k) {
+						dropped.push(k.clone());
+					}
+				} else if !blank(x) && !cols.contains(k) {
+					cols.push(k.clone());
+				}
+			}
+			o.retain(|_, x| !x.is_object() && !x.is_array() && !blank(x));
+		}
+	}
+	// name and id go last: they are what a follow-up names
+	while size(arr) > budget && cols.len() > 2 {
+		let at = cols.iter().rposition(|c| c != "name" && c != "id").unwrap_or(cols.len() - 1);
+		let c = cols.remove(at);
+		for r in arr.iter_mut() {
+			if let Value::Object(o) = r {
+				o.remove(&c);
+			}
+		}
+		dropped.push(c);
+	}
+	let mut kept = n;
+	while kept > 1 && size(&arr[..kept]) > budget {
+		kept -= 1;
+	}
+	arr.truncate(kept);
+	if dropped.is_empty() && kept == n {
+		return (v.clone(), None);
+	}
+	let mut parts = Vec::new();
+	if kept < n {
+		parts.push(format!("showing {kept} of {n} rows"));
+	}
+	if !dropped.is_empty() {
+		parts.push(format!("fields left out: {}", dropped.join(", ")));
+	}
+	(out, Some(format!("{}; add the word full for everything", parts.join("; "))))
+}
+
 /// A read result for a person: rows of objects as a table, anything else as indented JSON.
 pub fn table(v: &Value) -> String {
 	let rows = crate::resolve::rows(v);
-	if rows.is_empty() || !v.is_array() {
+	if rows.is_empty() {
 		return serde_json::to_string_pretty(v).unwrap_or_default();
 	}
 	let mut cols: Vec<String> = Vec::new();
@@ -53,7 +136,7 @@ pub fn table(v: &Value) -> String {
 		Some(x) => x.to_string(),
 	};
 	let w: Vec<usize> = cols.iter().map(|c| rows.iter().map(|r| cell(r, c).chars().count()).max().unwrap_or(0).max(c.len())).collect();
-	let mut out = cols.iter().zip(&w).map(|(c, w)| format!("{:w$}", c.to_uppercase())).collect::<Vec<_>>().join("  ");
+	let mut out = cols.iter().zip(&w).map(|(c, w)| format!("{:w$}", c.to_uppercase())).collect::<Vec<_>>().join("  ").trim_end().to_string();
 	for r in &rows {
 		out.push('\n');
 		out.push_str(cols.iter().zip(&w).map(|(c, w)| format!("{:w$}", cell(r, c))).collect::<Vec<_>>().join("  ").trim_end());
@@ -107,5 +190,23 @@ mod tests {
 	fn rows_as_table() {
 		let t = table(&json!([{"name": "abicoca.pt", "status": "active"}, {"name": "skyisnt.blue", "status": "active"}]));
 		assert_eq!(t, "NAME          STATUS\nabicoca.pt    active\nskyisnt.blue  active");
+		assert_eq!(table(&json!({"result": [{"name": "abicoca.pt"}], "success": true})), "NAME\nabicoca.pt");
+	}
+	#[test]
+	fn compact_keeps_plain_fields_then_names() {
+		let z = |i: usize| json!({"id": format!("id{i}"), "name": format!("zone{i}.pt"), "status": "active", "paused": false, "owner": {"id": null}, "permissions": ["#zone:read"], "plan": {"name": "Free"}, "tenant": null});
+		let v = json!({"result": (0..3).map(z).collect::<Vec<_>>(), "success": true, "errors": []});
+		let (c, note) = compact(&v, 10_000);
+		assert_eq!(c["result"][0], json!({"id": "id0", "name": "zone0.pt", "status": "active", "paused": false}));
+		assert_eq!(c.get("errors"), None);
+		assert_eq!(note.unwrap(), "fields left out: owner, permissions, plan; add the word full for everything");
+		let (c, note) = compact(&v, 100);
+		assert_eq!(c["result"][2], json!({"id": "id2", "name": "zone2.pt"}));
+		assert!(note.unwrap().starts_with("fields left out: owner, permissions, plan, paused, status"));
+		let (c, note) = compact(&v, 40);
+		assert_eq!(c["result"].as_array().unwrap().len(), 1);
+		assert!(note.unwrap().starts_with("showing 1 of 3 rows"));
+		let flat = json!([{"name": "a", "ttl": 1}]);
+		assert_eq!(compact(&flat, 10_000), (flat.clone(), None));
 	}
 }

@@ -8,6 +8,8 @@ use crate::admit::form_score;
 pub struct Opts {
 	pub json: bool,
 	pub dry: bool,
+	/// every field of a read reply, not the compact rows
+	pub full: bool,
 	pub yes: bool,
 	pub undo: bool,
 	pub engine_off: bool,
@@ -41,6 +43,7 @@ pub enum Command {
 const OPTIONS: &[(&str, &[&str])] = &[
 	("json", &["json", "--json", "-j"]),
 	("dry", &["dry", "--dry-run", "dry-run", "dryrun", "--dryrun", "--dry", "-n"]),
+	("full", &["full", "--full", "all-fields"]),
 	("yes", &["yes", "--yes", "-y"]),
 	("undo", &["undo", "--undo"]),
 	("headless", &["headless", "--headless", "--no-browser"]),
@@ -51,6 +54,7 @@ fn set(o: &mut Opts, name: &str) {
 	match name {
 		"json" => o.json = true,
 		"dry" => o.dry = true,
+		"full" => o.full = true,
 		"yes" => o.yes = true,
 		"undo" => o.undo = true,
 		"headless" => o.headless = true,
