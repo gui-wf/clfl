@@ -1,0 +1,316 @@
+{
+ "tools": [
+  "delete_dns_record"
+ ],
+ "zones": {
+  "skyisnt.blue": [
+   {
+    "name": "skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.20"
+   },
+   {
+    "name": "skyisnt.blue",
+    "type": "TXT",
+    "content": "v=spf1 ip4:192.0.2.44 include:_spf.example.net -all"
+   },
+   {
+    "name": "api.skyisnt.blue",
+    "type": "CNAME",
+    "content": "canned.skyisnt.blue"
+   },
+   {
+    "name": "app.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.21"
+   },
+   {
+    "name": "assets.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.22"
+   },
+   {
+    "name": "auth.skyisnt.blue",
+    "type": "CNAME",
+    "content": "canned.skyisnt.blue"
+   },
+   {
+    "name": "beta.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.24"
+   },
+   {
+    "name": "billing.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.25"
+   },
+   {
+    "name": "cache.skyisnt.blue",
+    "type": "A",
+    "content": "192.0.2.4"
+   },
+   {
+    "name": "cdn.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.27"
+   },
+   {
+    "name": "chat.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.28"
+   },
+   {
+    "name": "ci.skyisnt.blue",
+    "type": "CNAME",
+    "content": "canned.skyisnt.blue"
+   },
+   {
+    "name": "dash.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.30"
+   },
+   {
+    "name": "data.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.31"
+   },
+   {
+    "name": "db.skyisnt.blue",
+    "type": "CNAME",
+    "content": "canned.skyisnt.blue"
+   },
+   {
+    "name": "dev.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.33"
+   },
+   {
+    "name": "docs.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.34"
+   },
+   {
+    "name": "files.skyisnt.blue",
+    "type": "CNAME",
+    "content": "canned.skyisnt.blue"
+   },
+   {
+    "name": "ftp.skyisnt.blue",
+    "type": "A",
+    "content": "192.0.2.44"
+   },
+   {
+    "name": "git.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.37"
+   },
+   {
+    "name": "grafana.skyisnt.blue",
+    "type": "CNAME",
+    "content": "canned.skyisnt.blue"
+   },
+   {
+    "name": "help.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.39"
+   },
+   {
+    "name": "id.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.40"
+   },
+   {
+    "name": "img.skyisnt.blue",
+    "type": "CNAME",
+    "content": "canned.skyisnt.blue"
+   },
+   {
+    "name": "jobs.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.42"
+   },
+   {
+    "name": "kb.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.43"
+   },
+   {
+    "name": "lab.skyisnt.blue",
+    "type": "CNAME",
+    "content": "canned.skyisnt.blue"
+   },
+   {
+    "name": "legacy.skyisnt.blue",
+    "type": "A",
+    "content": "192.0.2.44"
+   },
+   {
+    "name": "links.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.46"
+   },
+   {
+    "name": "login.skyisnt.blue",
+    "type": "CNAME",
+    "content": "canned.skyisnt.blue"
+   },
+   {
+    "name": "logs.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.48"
+   },
+   {
+    "name": "m.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.49"
+   },
+   {
+    "name": "mail.skyisnt.blue",
+    "type": "CNAME",
+    "content": "canned.skyisnt.blue"
+   },
+   {
+    "name": "media.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.51"
+   },
+   {
+    "name": "metrics.skyisnt.blue",
+    "type": "A",
+    "content": "192.0.2.144"
+   },
+   {
+    "name": "news.skyisnt.blue",
+    "type": "CNAME",
+    "content": "canned.skyisnt.blue"
+   },
+   {
+    "name": "old.skyisnt.blue",
+    "type": "A",
+    "content": "192.0.2.44"
+   },
+   {
+    "name": "ops.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.55"
+   },
+   {
+    "name": "pay.skyisnt.blue",
+    "type": "CNAME",
+    "content": "canned.skyisnt.blue"
+   },
+   {
+    "name": "portal.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.57"
+   },
+   {
+    "name": "preview.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.58"
+   },
+   {
+    "name": "proxy.skyisnt.blue",
+    "type": "A",
+    "content": "192.0.24.4"
+   },
+   {
+    "name": "queue.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.60"
+   },
+   {
+    "name": "reports.skyisnt.blue",
+    "type": "A",
+    "content": "192.0.2.44"
+   },
+   {
+    "name": "s3.skyisnt.blue",
+    "type": "CNAME",
+    "content": "canned.skyisnt.blue"
+   },
+   {
+    "name": "search.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.63"
+   },
+   {
+    "name": "shop.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.64"
+   },
+   {
+    "name": "sso.skyisnt.blue",
+    "type": "CNAME",
+    "content": "canned.skyisnt.blue"
+   },
+   {
+    "name": "stage.skyisnt.blue",
+    "type": "A",
+    "content": "192.0.2.45"
+   },
+   {
+    "name": "static.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.67"
+   },
+   {
+    "name": "status.skyisnt.blue",
+    "type": "CNAME",
+    "content": "canned.skyisnt.blue"
+   },
+   {
+    "name": "store.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.69"
+   },
+   {
+    "name": "support.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.70"
+   },
+   {
+    "name": "test.skyisnt.blue",
+    "type": "CNAME",
+    "content": "canned.skyisnt.blue"
+   },
+   {
+    "name": "vpn.skyisnt.blue",
+    "type": "A",
+    "content": "192.0.2.244"
+   },
+   {
+    "name": "wiki.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.73"
+   },
+   {
+    "name": "www.skyisnt.blue",
+    "type": "CNAME",
+    "content": "canned.skyisnt.blue"
+   },
+   {
+    "name": "ws.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.75"
+   },
+   {
+    "name": "skyisnt.blue",
+    "type": "MX",
+    "content": "mx1.example.net"
+   }
+  ],
+  "abicoca.pt": [
+   {
+    "name": "abicoca.pt",
+    "type": "A",
+    "content": "192.0.2.10"
+   },
+   {
+    "name": "old.abicoca.pt",
+    "type": "A",
+    "content": "192.0.2.44"
+   }
+  ]
+ }
+}

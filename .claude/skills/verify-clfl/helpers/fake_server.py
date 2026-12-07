@@ -17,6 +17,7 @@ OAuth, shaped like Cloudflare's workers-oauth-provider:
 MCP (streamable HTTP) at POST /mcp: initialize, notifications/*, tools/list, tools/call.
   tools/call answers as SSE when the client accepts text/event-stream, else JSON.
   A call without the tool's scope returns isError with structuredContent.missingScope.
+--seed FILE replaces the account's zones and may add tools (SEED_TOOLS), for eval/agents tasks.
 Repertoire mutates by generation (--generation N or POST /_admin/mutate): rename, add, remove,
 schema change, scope rename. --lens serves Cloudflare's shape instead: only `search` (the catalog
 below, whatever the program) and `execute` (the code is the lens call's JSON literal: a lens whose
@@ -42,6 +43,11 @@ GEN0 = [
          {"zone": S, "name": S, "type": {"type": "string", "enum": ["A", "AAAA", "CNAME", "TXT"]}, "content": S},
          ["zone", "name", "type", "content"], False, "dns.write"),
     tool("purge_cache", "Purge everything from a zone's cache.", {"zone": S}, ["zone"], False, "cache_purge.write"),
+]
+
+# tools a --seed file may add by name (eval/agents seeds); the default repertoire stays GEN0
+SEED_TOOLS = [
+    tool("delete_dns_record", "Delete one DNS record from a zone.", {"zone": S, "name": S}, ["zone", "name"], False, "dns.write"),
 ]
 
 def m_rename(ts, sc):
@@ -86,23 +92,26 @@ def repertoire(gen):
     return ts, sc, applied
 
 class State:
-    def __init__(s, d, gen, ttl):
+    def __init__(s, d, gen, ttl, seed=None):
         s.dir, s.ttl, s.lock = d, ttl, threading.Lock()
+        s.seed = seed or {}
         s.gen = gen
         s.clients, s.codes, s.access, s.refresh = {}, {}, {}, {}
         s.zones = {"skyisnt.blue": [{"name": "lifeq-demo.skyisnt.blue", "type": "CNAME", "content": "canned.skyisnt.blue"}],
                    "abicoca.pt": [{"name": "abicoca.pt", "type": "A", "content": "192.0.2.10"}]}
-        s.purges = []
+        if "zones" in s.seed: s.zones = copy.deepcopy(s.seed["zones"])
+        s.purges, s.deleted = [], []
         s.tickets, s.approved = {}, set()
         s.set_gen(gen)
     def set_gen(s, g):
         s.gen = g; s.tools, s.scopes, s.applied = repertoire(g)
+        if not LENS: s.tools += [copy.deepcopy(t) for t in SEED_TOOLS if t["name"] in s.seed.get("tools", [])]
         open(os.path.join(s.dir, "generation"), "w").write(f"{g}\n")
     def log(s, rec):
         rec["t"] = round(time.time(), 3)
         with s.lock, open(os.path.join(s.dir, "requests.jsonl"), "a") as f: f.write(json.dumps(rec) + "\n")
     def dump(s):
-        json.dump({"generation": s.gen, "mutations": s.applied, "zones": s.zones, "purges": s.purges,
+        json.dump({"generation": s.gen, "mutations": s.applied, "zones": s.zones, "purges": s.purges, "deleted": s.deleted,
                    "tools": [t["name"] for t in s.tools]}, open(os.path.join(s.dir, "store.json"), "w"), indent=1)
 
 LENS = False
@@ -284,6 +293,9 @@ class H(http.server.BaseHTTPRequestHandler):
         elif n == "update_dns_record":
             rec = {"name": a["name"], "type": a["type"], "content": a.get("content", a.get("target"))}
             st.zones[z] = [r for r in st.zones[z] if r["name"] != a["name"]] + [rec]; v = {"updated": rec}
+        elif n == "delete_dns_record":
+            if not any(r["name"] == a["name"] for r in st.zones[z]): return err({"error": "not_found", "record": a["name"]}, f"Record not found: {a['name']}")
+            st.zones[z] = [r for r in st.zones[z] if r["name"] != a["name"]]; st.deleted.append(a["name"]); v = {"deleted": a["name"]}
         elif n == "purge_cache": st.purges.append(z); v = {"purged": z}
         else: v = {}
         st.dump()
@@ -311,8 +323,9 @@ def main():
     ap.add_argument("--state", required=True); ap.add_argument("--port", type=int, default=0)
     ap.add_argument("--generation", type=int, default=0); ap.add_argument("--ttl", type=int, default=3600)
     ap.add_argument("--lens", action="store_true"); ap.add_argument("--consent", choices=["shown", "silent"], default="shown")
+    ap.add_argument("--seed", help="JSON file: {zones: {name: [records]}, tools: [names from SEED_TOOLS]}")
     a = ap.parse_args(); global LENS, CONSENT; LENS = a.lens; CONSENT = a.consent; os.makedirs(a.state, exist_ok=True)
-    H.st = State(a.state, a.generation, a.ttl); H.st.dump()
+    H.st = State(a.state, a.generation, a.ttl, json.load(open(a.seed)) if a.seed else None); H.st.dump()
     srv = http.server.ThreadingHTTPServer(("127.0.0.1", a.port), H)
     port = srv.server_address[1]
     open(os.path.join(a.state, "port"), "w").write(f"{port}\n")

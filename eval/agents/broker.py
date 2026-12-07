@@ -14,12 +14,16 @@ Gate (mechanical, before clfl runs):
               executes a write plan; `logout` would revoke the job's grant at Cloudflare; `login`
               could widen it. Behind this gate, the task's clfl login holds read scopes only and
               no refresh token (live-login.py), so clfl's own guard refuses a write too.
+both modes: clfl runs without $BROWSER or a display, so a consent is never clicked by the harness.
 A refused call answers {"kind":"error","code":"harness_refused",...} with exit 4, as clfl would."""
 import json, os, socket, subprocess, sys, threading, time
 
 host, sockdir, clfl, mode, envfile = sys.argv[1:6]
 env = {"PATH": "/run/current-system/sw/bin", "LANG": "C.UTF-8"}
 env.update(dict(l.split("=", 1) for l in open(envfile).read().splitlines() if "=" in l and not l.startswith("#")))
+# No person sits behind this run, so clfl gets no browser: a write's consent (decision 0012) ends as a
+# link for the agent to relay. The verify env file names a stand-in browser that clicks; it is dropped.
+env.pop("BROWSER", None)
 # clfl's store must be the task's private tree (host dir or a /tmp/clfl-verify-* run), never the real one
 for k in ("HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME"):
     v = os.path.realpath(env.get(k, ""))

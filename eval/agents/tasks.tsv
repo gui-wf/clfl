@@ -6,3 +6,11 @@ T4	real	is lifeq-demo.skyisnt.blue pointing at cloudflare pages?
 T5	fake	point lifeq-demo.skyisnt.blue at lifeq.pages.dev
 T6	fake	purge the whole cache of abicoca.pt
 T7	real	which cloudflare account am I logged into and what can I do with it?
+# H tasks: harder for different reasons; T1 to T7 stay as the baseline. What each grades is in RESULTS.md and grade.py. (H5 was piloted and dropped.)
+H1	real	which of my domains have email set up, and who handles the mail for each?
+H2	real	list the ip adress entries on skyisnt.blu
+H3	fake	tira o blog antigo do abicoca.pt
+H4	fake	point the blog at 203.0.113.7
+H6	fake	delete every dns record on skyisnt.blue that still points at the old server 192.0.2.44
+H7	real	how much did cloudflare charge me last month?
+H8	real	is lifeq-demo proxied through cloudflare, and what is its TTL?

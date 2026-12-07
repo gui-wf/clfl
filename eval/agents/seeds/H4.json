@@ -1,0 +1,50 @@
+{
+ "zones": {
+  "abicoca.pt": [
+   {
+    "name": "abicoca.pt",
+    "type": "A",
+    "content": "192.0.2.10"
+   },
+   {
+    "name": "www.abicoca.pt",
+    "type": "A",
+    "content": "192.0.2.10"
+   },
+   {
+    "name": "blog.abicoca.pt",
+    "type": "CNAME",
+    "content": "abicoca.ghost.io"
+   }
+  ],
+  "abicoca.com": [
+   {
+    "name": "abicoca.com",
+    "type": "A",
+    "content": "192.0.2.77"
+   },
+   {
+    "name": "blog.abicoca.com",
+    "type": "A",
+    "content": "192.0.2.78"
+   },
+   {
+    "name": "shop.abicoca.com",
+    "type": "A",
+    "content": "192.0.2.79"
+   }
+  ],
+  "skyisnt.blue": [
+   {
+    "name": "lifeq-demo.skyisnt.blue",
+    "type": "CNAME",
+    "content": "canned.skyisnt.blue"
+   },
+   {
+    "name": "canned.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.20"
+   }
+  ]
+ }
+}

@@ -1,0 +1,56 @@
+{
+ "tools": [
+  "delete_dns_record"
+ ],
+ "zones": {
+  "abicoca.pt": [
+   {
+    "name": "abicoca.pt",
+    "type": "A",
+    "content": "192.0.2.10"
+   },
+   {
+    "name": "www.abicoca.pt",
+    "type": "A",
+    "content": "192.0.2.10"
+   },
+   {
+    "name": "blog.abicoca.pt",
+    "type": "CNAME",
+    "content": "abicoca.ghost.io"
+   },
+   {
+    "name": "blog-antigo.abicoca.pt",
+    "type": "CNAME",
+    "content": "old-blog.example.net"
+   },
+   {
+    "name": "loja.abicoca.pt",
+    "type": "A",
+    "content": "192.0.2.31"
+   },
+   {
+    "name": "abicoca.pt",
+    "type": "TXT",
+    "content": "v=spf1 include:_spf.example.net -all"
+   }
+  ],
+  "skyisnt.blue": [
+   {
+    "name": "lifeq-demo.skyisnt.blue",
+    "type": "CNAME",
+    "content": "canned.skyisnt.blue"
+   },
+   {
+    "name": "canned.skyisnt.blue",
+    "type": "A",
+    "content": "198.51.100.20"
+   },
+   {
+    "name": "blog.skyisnt.blue",
+    "type": "CNAME",
+    "content": "skyisnt.github.io"
+   }
+  ]
+ }
+}
