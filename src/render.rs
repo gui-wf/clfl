@@ -33,9 +33,10 @@ pub fn pyjson(v: &Value) -> String {
 	}
 }
 
-/// About 2000 tokens: what a read reply's rows may take before columns, then rows, are left out.
-/// A small local model's whole window can be 4096 tokens; 20 zones in full are about 7000.
-pub const ROWS_BUDGET: usize = 6000;
+/// About 1000 tokens: what a read reply's rows may take before columns, then rows, are left out.
+/// Measured with granite-4.2-3b in 4096 positions (harn-granite T2): 20 zones in full are about
+/// 7000 tokens; at 6000 bytes the prompt overflowed the window, at 3000 all 20 were named.
+pub const ROWS_BUDGET: usize = 3000;
 
 fn blank(x: &Value) -> bool {
 	match x {
@@ -87,9 +88,12 @@ pub fn compact(v: &Value, budget: usize) -> (Value, Option<String>) {
 			o.retain(|_, x| !x.is_object() && !x.is_array() && !blank(x));
 		}
 	}
-	// name and id go last: they are what a follow-up names
+	// a column with one value in every row goes first (it tells rows apart by nothing), then
+	// from the right; name and id go last: they are what a follow-up names
 	while size(arr) > budget && cols.len() > 2 {
-		let at = cols.iter().rposition(|c| c != "name" && c != "id").unwrap_or(cols.len() - 1);
+		let same = |c: &String| n > 1 && arr.iter().map(|r| r.get(c).map(Value::to_string)).collect::<std::collections::BTreeSet<_>>().len() == 1;
+		let keep = |c: &String| c == "name" || c == "id";
+		let at = cols.iter().position(|c| !keep(c) && same(c)).or_else(|| cols.iter().rposition(|c| !keep(c))).unwrap_or(cols.len() - 1);
 		let c = cols.remove(at);
 		for r in arr.iter_mut() {
 			if let Value::Object(o) = r {
@@ -114,6 +118,30 @@ pub fn compact(v: &Value, budget: usize) -> (Value, Option<String>) {
 		parts.push(format!("fields left out: {}", dropped.join(", ")));
 	}
 	(out, Some(format!("{}; add the word full for everything", parts.join("; "))))
+}
+
+/// Rows narrowed to those holding one of `words` as a whole field value ("dns records
+/// skyisnt.blue lifeq-demo.skyisnt.blue": the second word picks the record). A word no row holds
+/// narrows nothing. The envelope keeps its shape.
+pub fn narrow(v: &Value, words: &[String]) -> (Value, Option<String>) {
+	let hit = |r: &Value, w: &str| r.as_object().is_some_and(|o| o.values().any(|x| x.as_str().is_some_and(|s| s.eq_ignore_ascii_case(w))));
+	let mut out = v.clone();
+	let arr = match &mut out {
+		Value::Array(a) => a,
+		Value::Object(o) => match o.values_mut().find(|x| x.as_array().is_some_and(|a| a.iter().any(Value::is_object))) {
+			Some(Value::Array(a)) => a,
+			_ => return (out, None),
+		},
+		_ => return (out, None),
+	};
+	let used: Vec<&String> = words.iter().filter(|w| arr.iter().any(|r| hit(r, w))).collect();
+	if used.is_empty() {
+		return (out, None);
+	}
+	let n = arr.len();
+	arr.retain(|r| used.iter().any(|w| hit(r, w)));
+	let note = format!("{} of {n} rows: those holding {}", arr.len(), used.iter().map(|w| w.as_str()).collect::<Vec<_>>().join(", "));
+	(out, Some(note))
 }
 
 /// A read result for a person: rows of objects as a table, anything else as indented JSON.
@@ -202,10 +230,16 @@ mod tests {
 		assert_eq!(note.unwrap(), "fields left out: owner, permissions, plan; add the word full for everything");
 		let (c, note) = compact(&v, 100);
 		assert_eq!(c["result"][2], json!({"id": "id2", "name": "zone2.pt"}));
-		assert!(note.unwrap().starts_with("fields left out: owner, permissions, plan, paused, status"));
+		assert!(note.unwrap().starts_with("fields left out: owner, permissions, plan, status, paused"));
 		let (c, note) = compact(&v, 40);
 		assert_eq!(c["result"].as_array().unwrap().len(), 1);
 		assert!(note.unwrap().starts_with("showing 1 of 3 rows"));
+		let recs = json!({"result": [{"id": "1", "name": "a.x", "content": "c1", "ttl": 1}, {"id": "2", "name": "b.x", "content": "c2", "ttl": 1}]});
+		let (c, _) = compact(&recs, 80);
+		assert_eq!(c["result"][0], json!({"id": "1", "name": "a.x", "content": "c1"}));
+		let (c, note) = narrow(&recs, &["B.x".into(), "nothing".into()]);
+		assert_eq!(c["result"], json!([{"id": "2", "name": "b.x", "content": "c2", "ttl": 1}]));
+		assert_eq!(note.unwrap(), "1 of 2 rows: those holding B.x");
 		let flat = json!([{"name": "a", "ttl": 1}]);
 		assert_eq!(compact(&flat, 10_000), (flat.clone(), None));
 	}

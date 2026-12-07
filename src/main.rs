@@ -64,8 +64,9 @@ person, show them the plan and the consent link; only their click runs it.
 Typos and other spellings are fine (\"dns recrods skyisnt.blu\"); clfl echoes how it read them.
 On a terminal clfl prints lines for a person; on a pipe (or with json) one JSON document per reply,
 and the \"next\" field is the command that moves forward.
-A read shows each row's plain fields and leaves out nested ones and, on a long reply, the last
-columns or rows (a note says which); add the word full for every field.
+A read shows each row's plain fields and leaves out nested ones and, on a long reply, some
+columns or rows (a note says which); add the word full for every field. A name after the
+operation's own words keeps only the rows holding it: clfl dns records z.pt www.z.pt
 
 Exit codes: 0 done, 2 usage or no match (see \"near\"), 3 needs consent (login), 4 refused by
 the server, 5 network, 10 question pending, 11 plan proposed and not run.
@@ -504,9 +505,16 @@ impl App {
 						let _ = history::set_last(&self.st, &Last { phrase: history::phrase(&done.said.split_whitespace().map(String::from).collect::<Vec<_>>()), op: op.id.clone(), name: op.name.clone() });
 					}
 					let name = done.steps[0].name.clone();
+					// value words the reading did not take narrow the rows ("dns records z.pt www.z.pt")
+					let args = done.steps[0].args_json();
+					let taken: Vec<String> = args.as_object().map(|o| o.values().filter_map(|x| x.as_str().map(str::to_lowercase)).collect()).unwrap_or_default();
+					let rest: Vec<String> = done.said.split_whitespace().filter(|w| w.contains('.') && !taken.contains(&w.to_lowercase())).map(String::from).collect();
+					let (value, narrowed) = if done.writes() { (value.clone(), None) } else { render::narrow(value, &rest) };
+					let value = &value;
 					let (shown, left_out) = if done.writes() || self.o.full { (value.clone(), None) } else { render::compact(value, render::ROWS_BUDGET) };
 					let mut human = if done.writes() { format!("ran {}: {}", done.id, pyjson(value)) } else { render::table(&shown) };
 					let mut notes = done.notes.clone();
+					notes.extend(narrowed);
 					notes.extend(left_out);
 					let mut obj = json!({"kind": "result", "plan": done.id, "op": name, "args": done.steps[0].args_json(), "notes": notes, "reading": done.reading, "value": shown,
 						"undo": done.undo.as_ref().map(|_| format!("clfl run {} undo yes", done.id))});
