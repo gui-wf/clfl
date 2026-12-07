@@ -278,9 +278,13 @@ pub fn reread(plan: &mut Plan, kind: &str, names: &[String]) -> bool {
 			if field_kind(field) != kind || names.contains(&said) {
 				continue;
 			}
-			let best = names.iter().filter_map(|n| form_score(&said, n).map(|s| (s, n))).max_by(|a, b| a.0.total_cmp(&b.0));
+			let best = match inside(&said, names) {
+				Some(n) => Some((1.0, n)),
+				None => names.iter().filter_map(|n| form_score(&said, n).map(|s| (s, n))).max_by(|a, b| a.0.total_cmp(&b.0)),
+			};
 			if let Some((s, n)) = best {
-				plan.notes.push(format!("\"{said}\" read as {n} (form {s:.2}, against the {kind}s the server listed)"));
+				let why = if s == 1.0 { "a name inside it".to_string() } else { format!("form {s:.2}") };
+				plan.notes.push(format!("\"{said}\" read as {n} ({why}, against the {kind}s the server listed)"));
 				arg.value = Value::String(n.clone());
 				arg.from = Provenance::Form { said, score: (s * 1000.0).round() / 1000.0 };
 				changed = true;
@@ -379,10 +383,22 @@ fn unfillable(op: &Op, c: &Candidate, free: &[(usize, String)], kv: &[(String, S
 	need.saturating_sub(values + loose_keys)
 }
 
+/// A name inside one of `names` ("lifeq-demo.skyisnt.blue" is inside the zone skyisnt.blue):
+/// the longest of `names` that `said` ends with after a dot. An agent asking about a record often
+/// names the record where the zone goes.
+fn inside<'a>(said: &str, names: impl IntoIterator<Item = &'a String>) -> Option<&'a String> {
+	let s = said.to_lowercase();
+	names.into_iter().filter(|n| s.ends_with(&format!(".{}", n.to_lowercase()))).max_by_key(|n| n.len())
+}
+
 /// A value typed for `field`, read against names seen for its kind.
 fn read_value(field: &str, v: &str, seen: &Seen, notes: &mut Vec<String>) -> (String, Provenance) {
 	if let Some(known) = seen.for_field(field)
 		&& !known.contains(v) {
+			if let Some(k) = inside(v, known.iter()) {
+				notes.push(format!("\"{v}\" read as {k} (a name inside it)"));
+				return (k.clone(), Provenance::Form { said: v.into(), score: 1.0 });
+			}
 			let best = known.iter().filter_map(|k| form_score(v, k).map(|s| (s, k))).max_by(|a, b| a.0.total_cmp(&b.0));
 			if let Some((s, k)) = best {
 				notes.push(format!("\"{v}\" read as {k} (form {s:.2})"));
@@ -532,10 +548,14 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 			continue;
 		}
 		if let Some(known) = cx.seen.for_field(p) {
-			let best = left.iter().enumerate().filter_map(|(i, w)| known.iter().filter_map(|k| form_score(w, k).map(|s| (s, i, k))).max_by(|a, b| a.0.total_cmp(&b.0))).max_by(|a, b| a.0.total_cmp(&b.0));
+			let within = left.iter().enumerate().find_map(|(i, w)| inside(w, known.iter()).map(|k| (1.0, i, k)));
+			let best = within.or_else(|| left.iter().enumerate().filter_map(|(i, w)| known.iter().filter_map(|k| form_score(w, k).map(|s| (s, i, k))).max_by(|a, b| a.0.total_cmp(&b.0))).max_by(|a, b| a.0.total_cmp(&b.0)));
 			if let Some((s, i, k)) = best {
 				let w = left.remove(i);
-				let from = if s < 1.0 {
+				let from = if within.is_some() {
+					notes.push(format!("\"{w}\" read as {k} (a name inside it)"));
+					Provenance::Form { said: w, score: 1.0 }
+				} else if s < 1.0 {
 					notes.push(format!("\"{w}\" read as {k} (form {s:.2})"));
 					Provenance::Form { said: w, score: (s * 1000.0).round() / 1000.0 }
 				} else {
@@ -731,5 +751,13 @@ mod tests {
 			Outcome::Ask(q) => assert_eq!(q.choices[0].then, Then::Key { from: "znoe".into(), to: "zone".into() }),
 			o => panic!("{o:?}"),
 		}
+	}
+	#[test]
+	fn a_name_inside_a_zone_reads_as_the_zone() {
+		let z: Vec<String> = ["skyisnt.blue", "blue", "abicoca.pt"].iter().map(|s| s.to_string()).collect();
+		assert_eq!(inside("lifeq-demo.skyisnt.blue", &z).map(String::as_str), Some("skyisnt.blue"));
+		assert_eq!(inside("skyisnt.blue", &z).map(String::as_str), Some("blue"));
+		assert_eq!(inside("notskyisnt.blue.x", &z), None);
+		assert_eq!(inside("xabicoca.pt", &z), None);
 	}
 }
