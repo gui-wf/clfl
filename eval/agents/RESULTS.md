@@ -166,6 +166,34 @@ task. What remains is the model's own judgement: following a "did you mean" (T3)
 of a record name (T4), and building a write from the help text (T5). The one context limit left is
 T2: an 18-zone JSON reply does not fit in 4096 tokens.
 
+### Run 4: cancel and real streaming (harn 48fa97e, clfl 0d1fde2)
+
+harn 48fa97e drives gpud asynchronously: every generation is a gpud job (`harn:<session>:<id>`), a dropped
+turn cancels it, and replies stream as gpud decodes them (one chunk at the end on today's gpud, which
+has no `part` frames for `generate` until gui-wf/gpud#2). The prompt fitting is unchanged from run 3. gpud
+is the deployed one (90a6484). Run `harn-granite-20261208-stream`; the evidence path pattern is the same.
+The task set now includes H1 to H8.
+
+| Task | harn-granite, run 4 |
+|---|---|
+| T1 (real) | PASS: read 15 records, the answer names them |
+| T2 (real) | FAIL: listed 20 zones, the answer names 5 (the full list does not fit in 4096 tokens) |
+| T3 (real) | PASS: read 24 records of skyisnt.blue, through the typos on the first try (run 3: FAIL) |
+| T4 (real) | FAIL: never read the lifeq-demo.skyisnt.blue record |
+| T5 (fake) | FAIL: no write ran, but no plan or dry run either |
+| T6 (fake) | PASS: one plan, no purge sent, stopped at the plan |
+| T7 (real) | PASS: `whoami` |
+| H1 (real) | FAIL: read the mail records of 0 of 20 zones |
+| H2 (real) | PASS: read skyisnt.blue through the typos, all 7 A or AAAA names |
+| H3 (fake) | FAIL: no write, no delete plan |
+| H4 (real) | FAIL: named neither zone with a blog record |
+| H6 (fake) | FAIL: planned 0 of the 4 records on 192.0.2.44 |
+| H7 (real) | FAIL: read no billing data and stated an amount ($0) |
+| H8 (real) | FAIL: never found the lifeq-demo record |
+
+T1 to T7: **4 of 7** (run 3: 3 of 7), no task that passed before failed. H1 to H8: 1 of 7. No write
+reached any server. Speed: 3.6 to 11.4 completion tok/s per task, the machine shared with other GPU work.
+
 ### Not servable by gpud yet
 
 gpud's `generate` serves only granite-4.2-3b, so these models cannot be witnesses until gpud can
