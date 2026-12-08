@@ -206,6 +206,35 @@ run them:
 | LiquidAI/LFM3-Omni-2B | not servable by gpud yet |
 | internlm/Sage-Interaction | not servable by gpud yet |
 
+### Run 5: replies shaped for the reader (clfl agents/compact-output, harn 48fa97e)
+
+The cause of T2 was clfl, not the window: 20 zones printed as 22.8 kB of JSON (about 7000 tokens), 1150
+bytes a zone, nearly all of it nested objects nobody asked for. Options measured on the real reply:
+
+| Rendering of the 20 zones | bytes |
+|---|---|
+| full reply (before) | 22,901 |
+| nulls and empties dropped | 19,607 |
+| plain fields per row (no nested objects or lists) | 5,517 |
+| id, name, status, type | 1,955 |
+| names only | 335 |
+
+Now a read shows each row's plain fields, and past a byte budget drops columns (one value in every row
+first, then from the right; name and id last), then rows, with a note saying what was left out; the word
+`full` gives everything. The budget was decided by the witness: at 6000 bytes T2 overflowed gpud's window
+(3591 prompt + 518 reply > 4095); at 3000 T2 passed 3 times out of 3. Two more clfl fixes came from T4:
+a record name where a zone goes (`dns records lifeq-demo.skyisnt.blue`) reads as the zone it is inside,
+and a leftover name narrows the rows to the ones holding it. Run `harn-granite-20261208-compact`:
+
+| Task | harn-granite, run 5 |
+|---|---|
+| T2 (real) | PASS: 2 calls, `list my zones`, the answer names all 20 (run 4: 5) |
+| T4 (real) | FAIL: 4 calls; `dns records lifeq-demo.skyisnt.blue` returned the one record with its target `*.cfargotunnel.com` (run 4: never read it); the model then called a tunnel "Cloudflare Pages". The data was right; the inference was the model's |
+
+Claude unchanged: Sonnet-medium T2 (run `20261208-compact`) PASS, 2 calls, all 20 named. No gpud or harn
+change was needed for T2: the listing now fits the 4096 window with room to spare, so G6 (context from
+memory headroom) stays a win of its own, not this task's fix.
+
 ## Adding rows
 
 A witness is `eval/agents/witnesses/<name>.sh` (contract in the `run.sh` header). Run `eval/agents/run.sh <name>` and add a column, with the same evidence path pattern.
