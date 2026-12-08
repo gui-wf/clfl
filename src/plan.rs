@@ -20,7 +20,15 @@ pub enum Provenance {
 	History { entry: u64 },
 	/// Taken from the prior state that step `step` of the proposal read.
 	Read { step: usize },
-	Model { engine: String, model: String, p: f32 },
+	/// A model wrote it, and `said` is the run of the user's own words it came from: a model value
+	/// that is not in the words never reaches a plan (eval/fill/RESULTS-ground.md).
+	Model {
+		engine: String,
+		model: String,
+		p: f32,
+		#[serde(default)]
+		said: String,
+	},
 }
 
 impl Provenance {

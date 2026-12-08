@@ -299,6 +299,63 @@ fn value_shaped(w: &str) -> bool {
 	w.chars().any(|c| !c.is_alphabetic())
 }
 
+/// A value as the user would type it after `key=`.
+fn show(v: &Value) -> String {
+	v.as_str().map(String::from).unwrap_or_else(|| v.to_string())
+}
+
+/// The lowercase alphanumeric runs of a value or a word: "always_use_https" and "always use https" agree.
+fn value_tokens(s: &str) -> Vec<String> {
+	s.split(|c: char| !c.is_alphanumeric()).filter(|t| !t.is_empty()).map(str::to_lowercase).collect()
+}
+
+/// The model-filled keys whose value is a contiguous run of the tokens of `left` (the words that
+/// neither named the operation nor filled another argument), each with the words it came from. A run
+/// two keys both claim grounds neither. Everything else the model wrote is not the user's.
+pub fn grounded(values: &BTreeMap<String, Value>, left: &[String]) -> BTreeMap<String, String> {
+	let lt: Vec<(usize, String)> = left.iter().enumerate().flat_map(|(i, w)| value_tokens(w).into_iter().map(move |t| (i, t))).collect();
+	let mut spans: BTreeMap<&String, (BTreeSet<usize>, BTreeSet<usize>)> = BTreeMap::new();
+	for (k, v) in values {
+		let vt = match v {
+			Value::String(s) => value_tokens(s),
+			Value::Number(_) | Value::Bool(_) => value_tokens(&v.to_string()),
+			_ => continue,
+		};
+		if vt.is_empty() || vt.len() > lt.len() {
+			continue;
+		}
+		let (mut pos, mut words) = (BTreeSet::new(), BTreeSet::new());
+		for i in 0..=lt.len() - vt.len() {
+			if lt[i..i + vt.len()].iter().map(|x| &x.1).eq(vt.iter()) {
+				pos.extend(i..i + vt.len());
+				words.extend(lt[i..i + vt.len()].iter().map(|x| x.0));
+			}
+		}
+		if !pos.is_empty() {
+			spans.insert(k, (pos, words));
+		}
+	}
+	spans
+		.iter()
+		.filter(|(k, (p, _))| !spans.iter().any(|(j, (q, _))| j != *k && !p.is_disjoint(q)))
+		.map(|(k, (_, w))| ((*k).clone(), w.iter().map(|&i| left[i].as_str()).collect::<Vec<_>>().join(" ")))
+		.collect()
+}
+
+/// A key named `id` or `*_id` holds an identifier: the user's words "blog" or "198.51.100.4" name a
+/// thing, not its id, so a model may put there only an id-shaped token (6 or more letters, digits, - or
+/// _, with a digit), words joined by _, or a value seen for the key's kind (a zone name the lens looks up). Other keys pass.
+fn admits_id(key: &str, v: &Value, seen: &Seen) -> bool {
+	if key != "id" && !key.ends_with("_id") {
+		return true;
+	}
+	let Some(s) = v.as_str() else { return false };
+	let shaped = s.len() >= 6 && s.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') && s.chars().any(|c| c.is_ascii_digit());
+	// the user's words joined as an identifier: "always use https" as always_use_https
+	let spelled = s.contains('_') && s.split('_').all(|t| !t.is_empty() && t.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit()));
+	shaped || spelled || seen.for_field(key).is_some_and(|k| k.contains(s))
+}
+
 /// Words the repertoire uses to name operations ("zones" in "list my zones"): they say which
 /// operation, so they are not counted as values that could fill a parameter.
 fn vocabulary(rep: &Repertoire) -> BTreeSet<String> {
@@ -502,30 +559,47 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 		notes.push(format!("did not use: {}", left.join(" ")));
 	}
 	let mut missing: Vec<String> = required.iter().filter(|p| !args.contains_key(*p)).cloned().collect();
-	// stage 5: a generative model may fill what the words did not say; the plan is then shown, not run
+	// stage 5: a generative model may fill what the words did not say, but only with a run of the
+	// user's own words left over; a value it made up is a suggestion in the question, never an
+	// argument (eval/fill/RESULTS-ground.md). The plan is then shown, not run.
 	let mut stage = stage;
+	let mut guesses: BTreeMap<String, Value> = BTreeMap::new();
 	if !missing.is_empty() {
 		match cx.engine.generate(&said, &crate::engine::fill_schema(&guard::close(&op.input), &missing)).await {
 			Ok((v, model)) => {
-				for m in missing.clone() {
-					if let Some(x) = v.get(&m) {
-						args.insert(m.clone(), Arg { value: x.clone(), from: Provenance::Model { engine: cx.engine.name(), model: model.clone(), p: 0.0 } });
-						notes.push(format!("{m} filled by {model} (unscored: the engine returns no probability)"));
+				let filled: BTreeMap<String, Value> = missing.iter().filter_map(|m| v.get(m).filter(|x| !x.is_null()).map(|x| (m.clone(), x.clone()))).collect();
+				// a value that cannot be an id does not claim the words another key needs
+				let ids: BTreeMap<String, Value> = filled.iter().filter(|(m, x)| admits_id(m, x, cx.seen)).map(|(m, x)| (m.clone(), x.clone())).collect();
+				let from = grounded(&ids, &left);
+				for (m, x) in filled {
+					if let Some(words) = from.get(&m) {
+						notes.push(format!("{m} filled by {model} from your words \"{words}\" (unscored: the engine returns no probability)"));
+						args.insert(m, Arg { value: x, from: Provenance::Model { engine: cx.engine.name(), model: model.clone(), p: 0.0, said: words.clone() } });
+						stage = StageId::Generate;
+					} else {
+						notes.push(format!("{model} proposed {m}={} but you did not say that as its value, so it is not used", show(&x)));
+						guesses.insert(m, x);
 					}
 				}
-				stage = StageId::Generate;
 				missing.retain(|m| !args.contains_key(m));
 			}
 			Err(g) => notes.push(g.note("filling arguments with a model")),
 		}
 	}
 	if !missing.is_empty() {
-		let mut q = new_question(
-			&cx.input.words,
-			format!("{} needs {}; say it as {}=<value>", op.name, missing.join(", "), missing[0]),
-			vec![("something else (say it in other words)".into(), Then::Other)],
-			notes,
-		);
+		let m = &missing[0];
+		let said_kv = |v: &str| Then::Say { op: op.id.clone(), words: vec![format!("{m}={v}")] };
+		let mut choices: Vec<(String, Then)> = Vec::new();
+		if let Some(g) = guesses.get(m) {
+			choices.push((format!("{m}={} (a guess by {}, not something you said)", show(g), spirivia_infer_client::GRANITE_LM), said_kv(&show(g))));
+		}
+		for k in cx.seen.for_field(m).into_iter().flatten().take(5) {
+			if guesses.get(m).is_none_or(|g| show(g) != *k) {
+				choices.push((format!("{m}={k} (seen before)"), said_kv(k)));
+			}
+		}
+		choices.push(("something else (say it in other words)".into(), Then::Other));
+		let mut q = new_question(&cx.input.words, format!("{} needs {}; say it as {}=<value>", op.name, missing.join(", "), missing[0]), choices, notes);
 		q.notes.push(format!("next: clfl {} {}=<value>", cx.input.words.join(" "), missing[0]));
 		return Ok(Outcome::Ask(q));
 	}
@@ -618,6 +692,37 @@ mod tests {
 		}
 		assert!(matches!(run("show dns entries abicoca.pt", &s), Outcome::Near { .. }));
 		assert!(matches!(run("dns records", &s), Outcome::Ask(q) if q.text.contains("needs zone")));
+	}
+
+	#[test]
+	fn a_model_value_must_be_the_users_words() {
+		let left = |ws: &[&str]| ws.iter().map(|w| w.to_string()).collect::<Vec<_>>();
+		let vals = |kv: &[(&str, Value)]| kv.iter().map(|(k, v)| (k.to_string(), v.clone())).collect::<BTreeMap<_, _>>();
+		// the three inventions eval/fill measured: none is a run of the words left over
+		let g = grounded(&vals(&[("dns_record_id", json!("A record")), ("account_id", json!("user_account_id"))]), &left(&["A", "old.skyisnt.blue"]));
+		assert!(g.is_empty(), "{g:?}");
+		assert!(grounded(&vals(&[("account_id", json!("unknown"))]), &left(&["api-gw"])).is_empty());
+		// a value that is the user's words, by form: separators do not matter, part of a word does
+		let g = grounded(&vals(&[("setting_id", json!("always_use_https")), ("zone_id", json!("abicoca.pt"))]), &left(&["always", "use", "https", "abicoca.pt"]));
+		assert_eq!(g["setting_id"], "always use https");
+		assert_eq!(g["zone_id"], "abicoca.pt");
+		assert_eq!(grounded(&vals(&[("zone_id", json!("skyisnt.blue"))]), &left(&["old.skyisnt.blue"]))["zone_id"], "old.skyisnt.blue");
+		// one run of words cannot be two arguments
+		assert!(grounded(&vals(&[("account_id", json!("api-gw")), ("script_name", json!("api-gw"))]), &left(&["api-gw"])).is_empty());
+		assert!(grounded(&vals(&[("zone_id", json!(null))]), &left(&["null"])).is_empty());
+	}
+
+	#[test]
+	fn an_id_from_words_must_look_like_one_or_be_known() {
+		let s = zones();
+		assert!(!admits_id("dns_record_id", &json!("blog"), &s));
+		assert!(!admits_id("rule_id", &json!("198.51.100.4"), &s));
+		assert!(!admits_id("zone_id", &json!("mostra as definições da zona"), &s));
+		assert!(admits_id("dns_record_id", &json!("372e67954025e0ba6aaa6d586b9e0b59"), &s));
+		assert!(admits_id("zone_id", &json!("abicoca.pt"), &s));
+		assert!(admits_id("script_name", &json!("api-gw"), &s));
+		assert!(admits_id("setting_id", &json!("always_use_https"), &s));
+		assert!(!admits_id("setting_id", &json!("always use https"), &s));
 	}
 
 	#[test]

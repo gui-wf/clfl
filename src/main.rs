@@ -760,6 +760,11 @@ impl App {
 			Then::Key { from, to } => {
 				steer.renames.insert(from.clone(), to.clone());
 			}
+			Then::Say { op, words } => {
+				steer.chosen = Some(op.clone());
+				let said = q.said.iter().chain(words).cloned().collect();
+				return self.intent(said, steer).await;
+			}
 			Then::Other => return Err(ClflError::usage("say it in other words").next("clfl <what you want done>")),
 		}
 		self.intent(q.said.clone(), steer).await
@@ -856,7 +861,7 @@ fn prov(p: &Provenance) -> String {
 		Provenance::Form { said, score } => format!("form {score:.2} from {said:?}"),
 		Provenance::History { entry } => format!("history #{entry}"),
 		Provenance::Read { step } => format!("read in step {step}"),
-		Provenance::Model { model, p, .. } => format!("model {model} p={p}"),
+		Provenance::Model { model, said, .. } => format!("model {model} from {said:?}"),
 	}
 }
 

@@ -248,4 +248,5 @@ def main():
               f"| {statistics.median(r.get('out_tokens') or 0 for r in rs):.0f} | {statistics.median(g) if g else float('nan'):.2f} |")
 
 
-main()
+if __name__ == "__main__":
+    main()

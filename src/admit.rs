@@ -49,6 +49,9 @@ pub enum Then {
 	Op(OpId),
 	/// Read this key as that field.
 	Key { from: String, to: String },
+	/// Say the same words again with these added (`zone_id=abicoca.pt`): the user's choice makes the
+	/// value typed, whatever suggested it.
+	Say { op: OpId, words: Vec<String> },
 	/// Say it in other words.
 	Other,
 }

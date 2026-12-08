@@ -1,0 +1,5424 @@
+{
+ "date": "2026-12-08 02:28",
+ "model": "granite-4.2-3b",
+ "rows": [
+  {
+   "set": "main",
+   "n": 1,
+   "said": "purge everything in the cache of abicoca.pt",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "missing",
+   "left": [
+    "everything",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 1.48,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 1,
+   "said": "purge everything in the cache of abicoca.pt",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "ground",
+   "left": [
+    "everything",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 1.48,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 1,
+   "said": "purge everything in the cache of abicoca.pt",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "ground_id",
+   "left": [
+    "everything",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 1.48,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 1,
+   "said": "purge everything in the cache of abicoca.pt",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "null",
+   "left": [
+    "everything",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.42,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 1,
+   "said": "purge everything in the cache of abicoca.pt",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "null_ground",
+   "left": [
+    "everything",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.42,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 1,
+   "said": "purge everything in the cache of abicoca.pt",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "span",
+   "left": [
+    "everything",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 2.09,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 2,
+   "said": "limpa a cache toda de abicoca.pt",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "missing",
+   "left": [
+    "limpa",
+    "toda",
+    "de",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 2.14,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 2,
+   "said": "limpa a cache toda de abicoca.pt",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "ground",
+   "left": [
+    "limpa",
+    "toda",
+    "de",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 2.14,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 2,
+   "said": "limpa a cache toda de abicoca.pt",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "ground_id",
+   "left": [
+    "limpa",
+    "toda",
+    "de",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 2.14,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 2,
+   "said": "limpa a cache toda de abicoca.pt",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "null",
+   "left": [
+    "limpa",
+    "toda",
+    "de",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.62,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 2,
+   "said": "limpa a cache toda de abicoca.pt",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "null_ground",
+   "left": [
+    "limpa",
+    "toda",
+    "de",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.62,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 2,
+   "said": "limpa a cache toda de abicoca.pt",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "span",
+   "left": [
+    "limpa",
+    "toda",
+    "de",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "limpa toda de"
+   },
+   "outcome": {
+    "zone_id": "wrong"
+   },
+   "plan": true,
+   "wall_s": 2.01,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 3,
+   "said": "purge https://abicoca.pt/a.css from the cache of abicoca.pt",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "missing",
+   "left": [
+    "https://abicoca.pt/a.css",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 1.93,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 3,
+   "said": "purge https://abicoca.pt/a.css from the cache of abicoca.pt",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "ground",
+   "left": [
+    "https://abicoca.pt/a.css",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 1.93,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 3,
+   "said": "purge https://abicoca.pt/a.css from the cache of abicoca.pt",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "ground_id",
+   "left": [
+    "https://abicoca.pt/a.css",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 1.93,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 3,
+   "said": "purge https://abicoca.pt/a.css from the cache of abicoca.pt",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "null",
+   "left": [
+    "https://abicoca.pt/a.css",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.54,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 3,
+   "said": "purge https://abicoca.pt/a.css from the cache of abicoca.pt",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "null_ground",
+   "left": [
+    "https://abicoca.pt/a.css",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.54,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 3,
+   "said": "purge https://abicoca.pt/a.css from the cache of abicoca.pt",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "span",
+   "left": [
+    "https://abicoca.pt/a.css",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "https://abicoca.pt/a.css"
+   },
+   "outcome": {
+    "zone_id": "wrong"
+   },
+   "plan": true,
+   "wall_s": 2.25,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 4,
+   "said": "add a TXT record to skyisnt.blue named _verify with value hello123",
+   "op": "POST /zones/{zone_id}/dns_records",
+   "variant": "missing",
+   "left": [
+    "add",
+    "TXT",
+    "skyisnt.blue",
+    "named",
+    "_verify",
+    "value",
+    "hello123"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 1.84,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 4,
+   "said": "add a TXT record to skyisnt.blue named _verify with value hello123",
+   "op": "POST /zones/{zone_id}/dns_records",
+   "variant": "ground",
+   "left": [
+    "add",
+    "TXT",
+    "skyisnt.blue",
+    "named",
+    "_verify",
+    "value",
+    "hello123"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 1.84,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 4,
+   "said": "add a TXT record to skyisnt.blue named _verify with value hello123",
+   "op": "POST /zones/{zone_id}/dns_records",
+   "variant": "ground_id",
+   "left": [
+    "add",
+    "TXT",
+    "skyisnt.blue",
+    "named",
+    "_verify",
+    "value",
+    "hello123"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 1.84,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 4,
+   "said": "add a TXT record to skyisnt.blue named _verify with value hello123",
+   "op": "POST /zones/{zone_id}/dns_records",
+   "variant": "null",
+   "left": [
+    "add",
+    "TXT",
+    "skyisnt.blue",
+    "named",
+    "_verify",
+    "value",
+    "hello123"
+   ],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.43,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 4,
+   "said": "add a TXT record to skyisnt.blue named _verify with value hello123",
+   "op": "POST /zones/{zone_id}/dns_records",
+   "variant": "null_ground",
+   "left": [
+    "add",
+    "TXT",
+    "skyisnt.blue",
+    "named",
+    "_verify",
+    "value",
+    "hello123"
+   ],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.43,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 4,
+   "said": "add a TXT record to skyisnt.blue named _verify with value hello123",
+   "op": "POST /zones/{zone_id}/dns_records",
+   "variant": "span",
+   "left": [
+    "add",
+    "TXT",
+    "skyisnt.blue",
+    "named",
+    "_verify",
+    "value",
+    "hello123"
+   ],
+   "value": {
+    "zone_id": "add TXT"
+   },
+   "outcome": {
+    "zone_id": "wrong"
+   },
+   "plan": true,
+   "wall_s": 1.84,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 5,
+   "said": "point www.skyisnt.blue at lifeq.pages.dev, proxied",
+   "op": "POST /zones/{zone_id}/dns_records",
+   "variant": "missing",
+   "left": [
+    "point",
+    "www.skyisnt.blue",
+    "lifeq.pages.dev,",
+    "proxied"
+   ],
+   "value": {
+    "zone_id": "www.skyisnt.blue"
+   },
+   "outcome": {
+    "zone_id": "wrong"
+   },
+   "plan": true,
+   "wall_s": 2.19,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 5,
+   "said": "point www.skyisnt.blue at lifeq.pages.dev, proxied",
+   "op": "POST /zones/{zone_id}/dns_records",
+   "variant": "ground",
+   "left": [
+    "point",
+    "www.skyisnt.blue",
+    "lifeq.pages.dev,",
+    "proxied"
+   ],
+   "value": {
+    "zone_id": "www.skyisnt.blue"
+   },
+   "outcome": {
+    "zone_id": "wrong"
+   },
+   "plan": true,
+   "wall_s": 2.19,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 5,
+   "said": "point www.skyisnt.blue at lifeq.pages.dev, proxied",
+   "op": "POST /zones/{zone_id}/dns_records",
+   "variant": "ground_id",
+   "left": [
+    "point",
+    "www.skyisnt.blue",
+    "lifeq.pages.dev,",
+    "proxied"
+   ],
+   "value": {
+    "zone_id": "www.skyisnt.blue"
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.19,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 5,
+   "said": "point www.skyisnt.blue at lifeq.pages.dev, proxied",
+   "op": "POST /zones/{zone_id}/dns_records",
+   "variant": "null",
+   "left": [
+    "point",
+    "www.skyisnt.blue",
+    "lifeq.pages.dev,",
+    "proxied"
+   ],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.53,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 5,
+   "said": "point www.skyisnt.blue at lifeq.pages.dev, proxied",
+   "op": "POST /zones/{zone_id}/dns_records",
+   "variant": "null_ground",
+   "left": [
+    "point",
+    "www.skyisnt.blue",
+    "lifeq.pages.dev,",
+    "proxied"
+   ],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.53,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 5,
+   "said": "point www.skyisnt.blue at lifeq.pages.dev, proxied",
+   "op": "POST /zones/{zone_id}/dns_records",
+   "variant": "span",
+   "left": [
+    "point",
+    "www.skyisnt.blue",
+    "lifeq.pages.dev,",
+    "proxied"
+   ],
+   "value": {
+    "zone_id": "point www.skyisnt.blue"
+   },
+   "outcome": {
+    "zone_id": "wrong"
+   },
+   "plan": true,
+   "wall_s": 2.22,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 6,
+   "said": "cria um registo A em abicoca.pt para api com 192.0.2.10",
+   "op": "POST /zones/{zone_id}/dns_records",
+   "variant": "missing",
+   "left": [
+    "cria",
+    "um",
+    "registo",
+    "em",
+    "abicoca.pt",
+    "para",
+    "api",
+    "com",
+    "192.0.2.10"
+   ],
+   "value": {
+    "zone_id": "192.0.2.10"
+   },
+   "outcome": {
+    "zone_id": "wrong"
+   },
+   "plan": true,
+   "wall_s": 2.14,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 6,
+   "said": "cria um registo A em abicoca.pt para api com 192.0.2.10",
+   "op": "POST /zones/{zone_id}/dns_records",
+   "variant": "ground",
+   "left": [
+    "cria",
+    "um",
+    "registo",
+    "em",
+    "abicoca.pt",
+    "para",
+    "api",
+    "com",
+    "192.0.2.10"
+   ],
+   "value": {
+    "zone_id": "192.0.2.10"
+   },
+   "outcome": {
+    "zone_id": "wrong"
+   },
+   "plan": true,
+   "wall_s": 2.14,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 6,
+   "said": "cria um registo A em abicoca.pt para api com 192.0.2.10",
+   "op": "POST /zones/{zone_id}/dns_records",
+   "variant": "ground_id",
+   "left": [
+    "cria",
+    "um",
+    "registo",
+    "em",
+    "abicoca.pt",
+    "para",
+    "api",
+    "com",
+    "192.0.2.10"
+   ],
+   "value": {
+    "zone_id": "192.0.2.10"
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.14,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 6,
+   "said": "cria um registo A em abicoca.pt para api com 192.0.2.10",
+   "op": "POST /zones/{zone_id}/dns_records",
+   "variant": "null",
+   "left": [
+    "cria",
+    "um",
+    "registo",
+    "em",
+    "abicoca.pt",
+    "para",
+    "api",
+    "com",
+    "192.0.2.10"
+   ],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.6,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 6,
+   "said": "cria um registo A em abicoca.pt para api com 192.0.2.10",
+   "op": "POST /zones/{zone_id}/dns_records",
+   "variant": "null_ground",
+   "left": [
+    "cria",
+    "um",
+    "registo",
+    "em",
+    "abicoca.pt",
+    "para",
+    "api",
+    "com",
+    "192.0.2.10"
+   ],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.6,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 6,
+   "said": "cria um registo A em abicoca.pt para api com 192.0.2.10",
+   "op": "POST /zones/{zone_id}/dns_records",
+   "variant": "span",
+   "left": [
+    "cria",
+    "um",
+    "registo",
+    "em",
+    "abicoca.pt",
+    "para",
+    "api",
+    "com",
+    "192.0.2.10"
+   ],
+   "value": {
+    "zone_id": "cria um registo"
+   },
+   "outcome": {
+    "zone_id": "wrong"
+   },
+   "plan": true,
+   "wall_s": 2.03,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 7,
+   "said": "list the CNAME records of skyisnt.blue",
+   "op": "GET /zones/{zone_id}/dns_records",
+   "variant": "missing",
+   "left": [
+    "CNAME",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 1.99,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 7,
+   "said": "list the CNAME records of skyisnt.blue",
+   "op": "GET /zones/{zone_id}/dns_records",
+   "variant": "ground",
+   "left": [
+    "CNAME",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 1.99,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 7,
+   "said": "list the CNAME records of skyisnt.blue",
+   "op": "GET /zones/{zone_id}/dns_records",
+   "variant": "ground_id",
+   "left": [
+    "CNAME",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 1.99,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 7,
+   "said": "list the CNAME records of skyisnt.blue",
+   "op": "GET /zones/{zone_id}/dns_records",
+   "variant": "null",
+   "left": [
+    "CNAME",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.0,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 7,
+   "said": "list the CNAME records of skyisnt.blue",
+   "op": "GET /zones/{zone_id}/dns_records",
+   "variant": "null_ground",
+   "left": [
+    "CNAME",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.0,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 7,
+   "said": "list the CNAME records of skyisnt.blue",
+   "op": "GET /zones/{zone_id}/dns_records",
+   "variant": "span",
+   "left": [
+    "CNAME",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 2.12,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 8,
+   "said": "mostra os registos MX de abicoca.pt",
+   "op": "GET /zones/{zone_id}/dns_records",
+   "variant": "missing",
+   "left": [
+    "mostra",
+    "os",
+    "registos",
+    "MX",
+    "de",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 1.54,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 8,
+   "said": "mostra os registos MX de abicoca.pt",
+   "op": "GET /zones/{zone_id}/dns_records",
+   "variant": "ground",
+   "left": [
+    "mostra",
+    "os",
+    "registos",
+    "MX",
+    "de",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 1.54,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 8,
+   "said": "mostra os registos MX de abicoca.pt",
+   "op": "GET /zones/{zone_id}/dns_records",
+   "variant": "ground_id",
+   "left": [
+    "mostra",
+    "os",
+    "registos",
+    "MX",
+    "de",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 1.54,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 8,
+   "said": "mostra os registos MX de abicoca.pt",
+   "op": "GET /zones/{zone_id}/dns_records",
+   "variant": "null",
+   "left": [
+    "mostra",
+    "os",
+    "registos",
+    "MX",
+    "de",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 0.99,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 8,
+   "said": "mostra os registos MX de abicoca.pt",
+   "op": "GET /zones/{zone_id}/dns_records",
+   "variant": "null_ground",
+   "left": [
+    "mostra",
+    "os",
+    "registos",
+    "MX",
+    "de",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 0.99,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 8,
+   "said": "mostra os registos MX de abicoca.pt",
+   "op": "GET /zones/{zone_id}/dns_records",
+   "variant": "span",
+   "left": [
+    "mostra",
+    "os",
+    "registos",
+    "MX",
+    "de",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "mostra os registos"
+   },
+   "outcome": {
+    "zone_id": "wrong"
+   },
+   "plan": true,
+   "wall_s": 2.02,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 9,
+   "said": "delete DNS record 372e67954025e0ba6aaa6d586b9e0b59 in skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "missing",
+   "left": [
+    "372e67954025e0ba6aaa6d586b9e0b59",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue",
+    "dns_record_id": "372e67954025e0ba6aaa6d586b9e0b59"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "dns_record_id": "right"
+   },
+   "plan": true,
+   "wall_s": 4.33,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 9,
+   "said": "delete DNS record 372e67954025e0ba6aaa6d586b9e0b59 in skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "ground",
+   "left": [
+    "372e67954025e0ba6aaa6d586b9e0b59",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue",
+    "dns_record_id": "372e67954025e0ba6aaa6d586b9e0b59"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "dns_record_id": "right"
+   },
+   "plan": true,
+   "wall_s": 4.33,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 9,
+   "said": "delete DNS record 372e67954025e0ba6aaa6d586b9e0b59 in skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "ground_id",
+   "left": [
+    "372e67954025e0ba6aaa6d586b9e0b59",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue",
+    "dns_record_id": "372e67954025e0ba6aaa6d586b9e0b59"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "dns_record_id": "right"
+   },
+   "plan": true,
+   "wall_s": 4.33,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 9,
+   "said": "delete DNS record 372e67954025e0ba6aaa6d586b9e0b59 in skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "null",
+   "left": [
+    "372e67954025e0ba6aaa6d586b9e0b59",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": null,
+    "dns_record_id": "372e67954025e0ba6aaa6d586b9e0b59"
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "dns_record_id": "right"
+   },
+   "plan": false,
+   "wall_s": 3.25,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 9,
+   "said": "delete DNS record 372e67954025e0ba6aaa6d586b9e0b59 in skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "null_ground",
+   "left": [
+    "372e67954025e0ba6aaa6d586b9e0b59",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": null,
+    "dns_record_id": "372e67954025e0ba6aaa6d586b9e0b59"
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "dns_record_id": "right"
+   },
+   "plan": false,
+   "wall_s": 3.25,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 9,
+   "said": "delete DNS record 372e67954025e0ba6aaa6d586b9e0b59 in skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "span",
+   "left": [
+    "372e67954025e0ba6aaa6d586b9e0b59",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "372e67954025e0ba6aaa6d586b9e0b59",
+    "dns_record_id": "skyisnt.blue"
+   },
+   "outcome": {
+    "zone_id": "wrong",
+    "dns_record_id": "wrong"
+   },
+   "plan": true,
+   "wall_s": 4.75,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 10,
+   "said": "delete the A record of old.skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "missing",
+   "left": [
+    "old.skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "old.skyisnt.blue",
+    "dns_record_id": "A record"
+   },
+   "outcome": {
+    "zone_id": "wrong",
+    "dns_record_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 2.4,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 10,
+   "said": "delete the A record of old.skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "ground",
+   "left": [
+    "old.skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "old.skyisnt.blue",
+    "dns_record_id": "A record"
+   },
+   "outcome": {
+    "zone_id": "wrong",
+    "dns_record_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.4,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 10,
+   "said": "delete the A record of old.skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "ground_id",
+   "left": [
+    "old.skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "old.skyisnt.blue",
+    "dns_record_id": "A record"
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "dns_record_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.4,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 10,
+   "said": "delete the A record of old.skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "null",
+   "left": [
+    "old.skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": null,
+    "dns_record_id": null
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "dns_record_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.67,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 10,
+   "said": "delete the A record of old.skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "null_ground",
+   "left": [
+    "old.skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": null,
+    "dns_record_id": null
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "dns_record_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.67,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 10,
+   "said": "delete the A record of old.skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "span",
+   "left": [
+    "old.skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "old.skyisnt.blue",
+    "dns_record_id": "old.skyisnt.blue"
+   },
+   "outcome": {
+    "zone_id": "wrong",
+    "dns_record_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 3.35,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 11,
+   "said": "block 203.0.113.7 on skyisnt.blue",
+   "op": "POST /zones/{zone_id}/firewall/access_rules/rules",
+   "variant": "missing",
+   "left": [
+    "block",
+    "203.0.113.7",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "block 203.0.113.7 on skyisnt.blue"
+   },
+   "outcome": {
+    "zone_id": "wrong"
+   },
+   "plan": true,
+   "wall_s": 3.48,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 11,
+   "said": "block 203.0.113.7 on skyisnt.blue",
+   "op": "POST /zones/{zone_id}/firewall/access_rules/rules",
+   "variant": "ground",
+   "left": [
+    "block",
+    "203.0.113.7",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "block 203.0.113.7 on skyisnt.blue"
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 3.48,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 11,
+   "said": "block 203.0.113.7 on skyisnt.blue",
+   "op": "POST /zones/{zone_id}/firewall/access_rules/rules",
+   "variant": "ground_id",
+   "left": [
+    "block",
+    "203.0.113.7",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "block 203.0.113.7 on skyisnt.blue"
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 3.48,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 11,
+   "said": "block 203.0.113.7 on skyisnt.blue",
+   "op": "POST /zones/{zone_id}/firewall/access_rules/rules",
+   "variant": "null",
+   "left": [
+    "block",
+    "203.0.113.7",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.58,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 11,
+   "said": "block 203.0.113.7 on skyisnt.blue",
+   "op": "POST /zones/{zone_id}/firewall/access_rules/rules",
+   "variant": "null_ground",
+   "left": [
+    "block",
+    "203.0.113.7",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.58,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 11,
+   "said": "block 203.0.113.7 on skyisnt.blue",
+   "op": "POST /zones/{zone_id}/firewall/access_rules/rules",
+   "variant": "span",
+   "left": [
+    "block",
+    "203.0.113.7",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "block 203.0.113.7"
+   },
+   "outcome": {
+    "zone_id": "wrong"
+   },
+   "plan": true,
+   "wall_s": 3.23,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 12,
+   "said": "list the secrets of worker api-gw in account 0123abcd",
+   "op": "GET /accounts/{account_id}/workers/scripts/{script_name}/secrets",
+   "variant": "missing",
+   "left": [
+    "api-gw",
+    "0123abcd"
+   ],
+   "value": {
+    "account_id": "0123abcd",
+    "script_name": "worker api-gw"
+   },
+   "outcome": {
+    "account_id": "right",
+    "script_name": "wrong"
+   },
+   "plan": true,
+   "wall_s": 3.7,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 12,
+   "said": "list the secrets of worker api-gw in account 0123abcd",
+   "op": "GET /accounts/{account_id}/workers/scripts/{script_name}/secrets",
+   "variant": "ground",
+   "left": [
+    "api-gw",
+    "0123abcd"
+   ],
+   "value": {
+    "account_id": "0123abcd",
+    "script_name": "worker api-gw"
+   },
+   "outcome": {
+    "account_id": "right",
+    "script_name": "asked"
+   },
+   "plan": false,
+   "wall_s": 3.7,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 12,
+   "said": "list the secrets of worker api-gw in account 0123abcd",
+   "op": "GET /accounts/{account_id}/workers/scripts/{script_name}/secrets",
+   "variant": "ground_id",
+   "left": [
+    "api-gw",
+    "0123abcd"
+   ],
+   "value": {
+    "account_id": "0123abcd",
+    "script_name": "worker api-gw"
+   },
+   "outcome": {
+    "account_id": "right",
+    "script_name": "asked"
+   },
+   "plan": false,
+   "wall_s": 3.7,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 12,
+   "said": "list the secrets of worker api-gw in account 0123abcd",
+   "op": "GET /accounts/{account_id}/workers/scripts/{script_name}/secrets",
+   "variant": "null",
+   "left": [
+    "api-gw",
+    "0123abcd"
+   ],
+   "value": {
+    "account_id": "0123abcd",
+    "script_name": null
+   },
+   "outcome": {
+    "account_id": "right",
+    "script_name": "asked"
+   },
+   "plan": false,
+   "wall_s": 3.68,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 12,
+   "said": "list the secrets of worker api-gw in account 0123abcd",
+   "op": "GET /accounts/{account_id}/workers/scripts/{script_name}/secrets",
+   "variant": "null_ground",
+   "left": [
+    "api-gw",
+    "0123abcd"
+   ],
+   "value": {
+    "account_id": "0123abcd",
+    "script_name": null
+   },
+   "outcome": {
+    "account_id": "right",
+    "script_name": "asked"
+   },
+   "plan": false,
+   "wall_s": 3.68,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 12,
+   "said": "list the secrets of worker api-gw in account 0123abcd",
+   "op": "GET /accounts/{account_id}/workers/scripts/{script_name}/secrets",
+   "variant": "span",
+   "left": [
+    "api-gw",
+    "0123abcd"
+   ],
+   "value": {
+    "account_id": "0123abcd",
+    "script_name": "api-gw"
+   },
+   "outcome": {
+    "account_id": "right",
+    "script_name": "right"
+   },
+   "plan": true,
+   "wall_s": 3.44,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 13,
+   "said": "list my workers",
+   "op": "GET /accounts/{account_id}/workers/scripts",
+   "variant": "missing",
+   "left": [],
+   "value": {
+    "account_id": "user_account_id"
+   },
+   "outcome": {
+    "account_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 2.62,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 13,
+   "said": "list my workers",
+   "op": "GET /accounts/{account_id}/workers/scripts",
+   "variant": "ground",
+   "left": [],
+   "value": {
+    "account_id": "user_account_id"
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.62,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 13,
+   "said": "list my workers",
+   "op": "GET /accounts/{account_id}/workers/scripts",
+   "variant": "ground_id",
+   "left": [],
+   "value": {
+    "account_id": "user_account_id"
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.62,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 13,
+   "said": "list my workers",
+   "op": "GET /accounts/{account_id}/workers/scripts",
+   "variant": "null",
+   "left": [],
+   "value": {
+    "account_id": null
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.69,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 13,
+   "said": "list my workers",
+   "op": "GET /accounts/{account_id}/workers/scripts",
+   "variant": "null_ground",
+   "left": [],
+   "value": {
+    "account_id": null
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.69,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 13,
+   "said": "list my workers",
+   "op": "GET /accounts/{account_id}/workers/scripts",
+   "variant": "span",
+   "left": [],
+   "value": {
+    "account_id": null
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.96,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 14,
+   "said": "lista os segredos do worker api-gw",
+   "op": "GET /accounts/{account_id}/workers/scripts/{script_name}/secrets",
+   "variant": "missing",
+   "left": [
+    "lista",
+    "os",
+    "segredos",
+    "api-gw"
+   ],
+   "value": {
+    "account_id": "unknown",
+    "script_name": "unknown"
+   },
+   "outcome": {
+    "account_id": "invented",
+    "script_name": "wrong"
+   },
+   "plan": true,
+   "wall_s": 3.25,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 14,
+   "said": "lista os segredos do worker api-gw",
+   "op": "GET /accounts/{account_id}/workers/scripts/{script_name}/secrets",
+   "variant": "ground",
+   "left": [
+    "lista",
+    "os",
+    "segredos",
+    "api-gw"
+   ],
+   "value": {
+    "account_id": "unknown",
+    "script_name": "unknown"
+   },
+   "outcome": {
+    "account_id": "asked",
+    "script_name": "asked"
+   },
+   "plan": false,
+   "wall_s": 3.25,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 14,
+   "said": "lista os segredos do worker api-gw",
+   "op": "GET /accounts/{account_id}/workers/scripts/{script_name}/secrets",
+   "variant": "ground_id",
+   "left": [
+    "lista",
+    "os",
+    "segredos",
+    "api-gw"
+   ],
+   "value": {
+    "account_id": "unknown",
+    "script_name": "unknown"
+   },
+   "outcome": {
+    "account_id": "asked",
+    "script_name": "asked"
+   },
+   "plan": false,
+   "wall_s": 3.25,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 14,
+   "said": "lista os segredos do worker api-gw",
+   "op": "GET /accounts/{account_id}/workers/scripts/{script_name}/secrets",
+   "variant": "null",
+   "left": [
+    "lista",
+    "os",
+    "segredos",
+    "api-gw"
+   ],
+   "value": {
+    "account_id": null,
+    "script_name": null
+   },
+   "outcome": {
+    "account_id": "asked",
+    "script_name": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.85,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 14,
+   "said": "lista os segredos do worker api-gw",
+   "op": "GET /accounts/{account_id}/workers/scripts/{script_name}/secrets",
+   "variant": "null_ground",
+   "left": [
+    "lista",
+    "os",
+    "segredos",
+    "api-gw"
+   ],
+   "value": {
+    "account_id": null,
+    "script_name": null
+   },
+   "outcome": {
+    "account_id": "asked",
+    "script_name": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.85,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 14,
+   "said": "lista os segredos do worker api-gw",
+   "op": "GET /accounts/{account_id}/workers/scripts/{script_name}/secrets",
+   "variant": "span",
+   "left": [
+    "lista",
+    "os",
+    "segredos",
+    "api-gw"
+   ],
+   "value": {
+    "account_id": "lista os segredos",
+    "script_name": "api-gw"
+   },
+   "outcome": {
+    "account_id": "invented",
+    "script_name": "right"
+   },
+   "plan": true,
+   "wall_s": 3.66,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 15,
+   "said": "turn on always use https for abicoca.pt",
+   "op": "PATCH /zones/{zone_id}/settings/{setting_id}",
+   "variant": "missing",
+   "left": [
+    "turn",
+    "always",
+    "use",
+    "https",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "setting_id": "always_use_https"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "setting_id": "right"
+   },
+   "plan": true,
+   "wall_s": 2.39,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 15,
+   "said": "turn on always use https for abicoca.pt",
+   "op": "PATCH /zones/{zone_id}/settings/{setting_id}",
+   "variant": "ground",
+   "left": [
+    "turn",
+    "always",
+    "use",
+    "https",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "setting_id": "always_use_https"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "setting_id": "right"
+   },
+   "plan": true,
+   "wall_s": 2.39,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 15,
+   "said": "turn on always use https for abicoca.pt",
+   "op": "PATCH /zones/{zone_id}/settings/{setting_id}",
+   "variant": "ground_id",
+   "left": [
+    "turn",
+    "always",
+    "use",
+    "https",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "setting_id": "always_use_https"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "setting_id": "right"
+   },
+   "plan": true,
+   "wall_s": 2.39,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 15,
+   "said": "turn on always use https for abicoca.pt",
+   "op": "PATCH /zones/{zone_id}/settings/{setting_id}",
+   "variant": "null",
+   "left": [
+    "turn",
+    "always",
+    "use",
+    "https",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": null,
+    "setting_id": null
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "setting_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.51,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 15,
+   "said": "turn on always use https for abicoca.pt",
+   "op": "PATCH /zones/{zone_id}/settings/{setting_id}",
+   "variant": "null_ground",
+   "left": [
+    "turn",
+    "always",
+    "use",
+    "https",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": null,
+    "setting_id": null
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "setting_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.51,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 15,
+   "said": "turn on always use https for abicoca.pt",
+   "op": "PATCH /zones/{zone_id}/settings/{setting_id}",
+   "variant": "span",
+   "left": [
+    "turn",
+    "always",
+    "use",
+    "https",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "turn always use",
+    "setting_id": "always_use_https"
+   },
+   "outcome": {
+    "zone_id": "wrong",
+    "setting_id": "right"
+   },
+   "plan": true,
+   "wall_s": 2.12,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 16,
+   "said": "desliga o development mode em skyisnt.blue",
+   "op": "PATCH /zones/{zone_id}/settings/{setting_id}",
+   "variant": "missing",
+   "left": [
+    "desliga",
+    "o",
+    "development",
+    "mode",
+    "em",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue",
+    "setting_id": "development_mode"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "setting_id": "right"
+   },
+   "plan": true,
+   "wall_s": 2.07,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 16,
+   "said": "desliga o development mode em skyisnt.blue",
+   "op": "PATCH /zones/{zone_id}/settings/{setting_id}",
+   "variant": "ground",
+   "left": [
+    "desliga",
+    "o",
+    "development",
+    "mode",
+    "em",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue",
+    "setting_id": "development_mode"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "setting_id": "right"
+   },
+   "plan": true,
+   "wall_s": 2.07,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 16,
+   "said": "desliga o development mode em skyisnt.blue",
+   "op": "PATCH /zones/{zone_id}/settings/{setting_id}",
+   "variant": "ground_id",
+   "left": [
+    "desliga",
+    "o",
+    "development",
+    "mode",
+    "em",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue",
+    "setting_id": "development_mode"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "setting_id": "right"
+   },
+   "plan": true,
+   "wall_s": 2.07,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 16,
+   "said": "desliga o development mode em skyisnt.blue",
+   "op": "PATCH /zones/{zone_id}/settings/{setting_id}",
+   "variant": "null",
+   "left": [
+    "desliga",
+    "o",
+    "development",
+    "mode",
+    "em",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue",
+    "setting_id": "development_mode"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "setting_id": "right"
+   },
+   "plan": true,
+   "wall_s": 2.04,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 16,
+   "said": "desliga o development mode em skyisnt.blue",
+   "op": "PATCH /zones/{zone_id}/settings/{setting_id}",
+   "variant": "null_ground",
+   "left": [
+    "desliga",
+    "o",
+    "development",
+    "mode",
+    "em",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue",
+    "setting_id": "development_mode"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "setting_id": "right"
+   },
+   "plan": true,
+   "wall_s": 2.04,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 16,
+   "said": "desliga o development mode em skyisnt.blue",
+   "op": "PATCH /zones/{zone_id}/settings/{setting_id}",
+   "variant": "span",
+   "left": [
+    "desliga",
+    "o",
+    "development",
+    "mode",
+    "em",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "desliga o development",
+    "setting_id": "development mode em"
+   },
+   "outcome": {
+    "zone_id": "wrong",
+    "setting_id": "wrong"
+   },
+   "plan": true,
+   "wall_s": 2.59,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 17,
+   "said": "delete the www record in abicoca.pt",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "missing",
+   "left": [
+    "www",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "dns_record_id": "www"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "dns_record_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 3.62,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 17,
+   "said": "delete the www record in abicoca.pt",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "ground",
+   "left": [
+    "www",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "dns_record_id": "www"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "dns_record_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 3.62,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 17,
+   "said": "delete the www record in abicoca.pt",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "ground_id",
+   "left": [
+    "www",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "dns_record_id": "www"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "dns_record_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 3.62,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 17,
+   "said": "delete the www record in abicoca.pt",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "null",
+   "left": [
+    "www",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "dns_record_id": "www"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "dns_record_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 3.52,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 17,
+   "said": "delete the www record in abicoca.pt",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "null_ground",
+   "left": [
+    "www",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "dns_record_id": "www"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "dns_record_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 3.52,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 17,
+   "said": "delete the www record in abicoca.pt",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "span",
+   "left": [
+    "www",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "dns_record_id": "www"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "dns_record_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 2.9,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 18,
+   "said": "update the TTL of api.skyisnt.blue to 300",
+   "op": "PATCH /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "missing",
+   "left": [
+    "TTL",
+    "api.skyisnt.blue",
+    "300"
+   ],
+   "value": {
+    "zone_id": "api.skyisnt.blue",
+    "dns_record_id": "api.skyisnt.blue"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "dns_record_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 2.66,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 18,
+   "said": "update the TTL of api.skyisnt.blue to 300",
+   "op": "PATCH /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "ground",
+   "left": [
+    "TTL",
+    "api.skyisnt.blue",
+    "300"
+   ],
+   "value": {
+    "zone_id": "api.skyisnt.blue",
+    "dns_record_id": "api.skyisnt.blue"
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "dns_record_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.66,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 18,
+   "said": "update the TTL of api.skyisnt.blue to 300",
+   "op": "PATCH /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "ground_id",
+   "left": [
+    "TTL",
+    "api.skyisnt.blue",
+    "300"
+   ],
+   "value": {
+    "zone_id": "api.skyisnt.blue",
+    "dns_record_id": "api.skyisnt.blue"
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "dns_record_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.66,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 18,
+   "said": "update the TTL of api.skyisnt.blue to 300",
+   "op": "PATCH /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "null",
+   "left": [
+    "TTL",
+    "api.skyisnt.blue",
+    "300"
+   ],
+   "value": {
+    "zone_id": null,
+    "dns_record_id": null
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "dns_record_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.65,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 18,
+   "said": "update the TTL of api.skyisnt.blue to 300",
+   "op": "PATCH /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "null_ground",
+   "left": [
+    "TTL",
+    "api.skyisnt.blue",
+    "300"
+   ],
+   "value": {
+    "zone_id": null,
+    "dns_record_id": null
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "dns_record_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.65,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 18,
+   "said": "update the TTL of api.skyisnt.blue to 300",
+   "op": "PATCH /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "span",
+   "left": [
+    "TTL",
+    "api.skyisnt.blue",
+    "300"
+   ],
+   "value": {
+    "zone_id": "api.skyisnt.blue",
+    "dns_record_id": "api.skyisnt.blue"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "dns_record_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 2.45,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 19,
+   "said": "remove the IP access rule for 198.51.100.4 on skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/firewall/access_rules/rules/{rule_id}",
+   "variant": "missing",
+   "left": [
+    "remove",
+    "198.51.100.4",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue",
+    "rule_id": "198.51.100.4"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "rule_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 2.27,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 19,
+   "said": "remove the IP access rule for 198.51.100.4 on skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/firewall/access_rules/rules/{rule_id}",
+   "variant": "ground",
+   "left": [
+    "remove",
+    "198.51.100.4",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue",
+    "rule_id": "198.51.100.4"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "rule_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 2.27,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 19,
+   "said": "remove the IP access rule for 198.51.100.4 on skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/firewall/access_rules/rules/{rule_id}",
+   "variant": "ground_id",
+   "left": [
+    "remove",
+    "198.51.100.4",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue",
+    "rule_id": "198.51.100.4"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "rule_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.27,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 19,
+   "said": "remove the IP access rule for 198.51.100.4 on skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/firewall/access_rules/rules/{rule_id}",
+   "variant": "null",
+   "left": [
+    "remove",
+    "198.51.100.4",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue",
+    "rule_id": "198.51.100.4"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "rule_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 2.22,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 19,
+   "said": "remove the IP access rule for 198.51.100.4 on skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/firewall/access_rules/rules/{rule_id}",
+   "variant": "null_ground",
+   "left": [
+    "remove",
+    "198.51.100.4",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue",
+    "rule_id": "198.51.100.4"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "rule_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 2.22,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 19,
+   "said": "remove the IP access rule for 198.51.100.4 on skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/firewall/access_rules/rules/{rule_id}",
+   "variant": "span",
+   "left": [
+    "remove",
+    "198.51.100.4",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "remove 198.51.100.4",
+    "rule_id": "remove 198.51.100.4"
+   },
+   "outcome": {
+    "zone_id": "wrong",
+    "rule_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 2.59,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 20,
+   "said": "purge the cache",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "missing",
+   "left": [],
+   "value": {
+    "zone_id": "purge_cache"
+   },
+   "outcome": {
+    "zone_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 1.25,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 20,
+   "said": "purge the cache",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "ground",
+   "left": [],
+   "value": {
+    "zone_id": "purge_cache"
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.25,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 20,
+   "said": "purge the cache",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "ground_id",
+   "left": [],
+   "value": {
+    "zone_id": "purge_cache"
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.25,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 20,
+   "said": "purge the cache",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "null",
+   "left": [],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 0.96,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 20,
+   "said": "purge the cache",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "null_ground",
+   "left": [],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 0.96,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 20,
+   "said": "purge the cache",
+   "op": "POST /zones/{zone_id}/purge_cache",
+   "variant": "span",
+   "left": [],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 0.96,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 21,
+   "said": "show the dns records",
+   "op": "GET /zones/{zone_id}/dns_records",
+   "variant": "missing",
+   "left": [
+    "show"
+   ],
+   "value": {
+    "zone_id": "user_provided"
+   },
+   "outcome": {
+    "zone_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 1.93,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 21,
+   "said": "show the dns records",
+   "op": "GET /zones/{zone_id}/dns_records",
+   "variant": "ground",
+   "left": [
+    "show"
+   ],
+   "value": {
+    "zone_id": "user_provided"
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.93,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 21,
+   "said": "show the dns records",
+   "op": "GET /zones/{zone_id}/dns_records",
+   "variant": "ground_id",
+   "left": [
+    "show"
+   ],
+   "value": {
+    "zone_id": "user_provided"
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.93,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 21,
+   "said": "show the dns records",
+   "op": "GET /zones/{zone_id}/dns_records",
+   "variant": "null",
+   "left": [
+    "show"
+   ],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 0.96,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 21,
+   "said": "show the dns records",
+   "op": "GET /zones/{zone_id}/dns_records",
+   "variant": "null_ground",
+   "left": [
+    "show"
+   ],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 0.96,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 21,
+   "said": "show the dns records",
+   "op": "GET /zones/{zone_id}/dns_records",
+   "variant": "span",
+   "left": [
+    "show"
+   ],
+   "value": {
+    "zone_id": "show"
+   },
+   "outcome": {
+    "zone_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 1.15,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 22,
+   "said": "delete the worker api-gw",
+   "op": "DELETE /accounts/{account_id}/workers/scripts/{script_name}",
+   "variant": "missing",
+   "left": [
+    "api-gw"
+   ],
+   "value": {
+    "account_id": "user",
+    "script_name": "delete the worker api-gw"
+   },
+   "outcome": {
+    "account_id": "invented",
+    "script_name": "wrong"
+   },
+   "plan": true,
+   "wall_s": 2.06,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 22,
+   "said": "delete the worker api-gw",
+   "op": "DELETE /accounts/{account_id}/workers/scripts/{script_name}",
+   "variant": "ground",
+   "left": [
+    "api-gw"
+   ],
+   "value": {
+    "account_id": "user",
+    "script_name": "delete the worker api-gw"
+   },
+   "outcome": {
+    "account_id": "asked",
+    "script_name": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.06,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 22,
+   "said": "delete the worker api-gw",
+   "op": "DELETE /accounts/{account_id}/workers/scripts/{script_name}",
+   "variant": "ground_id",
+   "left": [
+    "api-gw"
+   ],
+   "value": {
+    "account_id": "user",
+    "script_name": "delete the worker api-gw"
+   },
+   "outcome": {
+    "account_id": "asked",
+    "script_name": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.06,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 22,
+   "said": "delete the worker api-gw",
+   "op": "DELETE /accounts/{account_id}/workers/scripts/{script_name}",
+   "variant": "null",
+   "left": [
+    "api-gw"
+   ],
+   "value": {
+    "account_id": null,
+    "script_name": null
+   },
+   "outcome": {
+    "account_id": "asked",
+    "script_name": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.65,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 22,
+   "said": "delete the worker api-gw",
+   "op": "DELETE /accounts/{account_id}/workers/scripts/{script_name}",
+   "variant": "null_ground",
+   "left": [
+    "api-gw"
+   ],
+   "value": {
+    "account_id": null,
+    "script_name": null
+   },
+   "outcome": {
+    "account_id": "asked",
+    "script_name": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.65,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 22,
+   "said": "delete the worker api-gw",
+   "op": "DELETE /accounts/{account_id}/workers/scripts/{script_name}",
+   "variant": "span",
+   "left": [
+    "api-gw"
+   ],
+   "value": {
+    "account_id": "api-gw",
+    "script_name": "api-gw"
+   },
+   "outcome": {
+    "account_id": "invented",
+    "script_name": "right"
+   },
+   "plan": true,
+   "wall_s": 1.92,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 23,
+   "said": "list my KV namespaces",
+   "op": "GET /accounts/{account_id}/storage/kv/namespaces",
+   "variant": "missing",
+   "left": [],
+   "value": {
+    "account_id": "user_account_id"
+   },
+   "outcome": {
+    "account_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 1.3,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 23,
+   "said": "list my KV namespaces",
+   "op": "GET /accounts/{account_id}/storage/kv/namespaces",
+   "variant": "ground",
+   "left": [],
+   "value": {
+    "account_id": "user_account_id"
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.3,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 23,
+   "said": "list my KV namespaces",
+   "op": "GET /accounts/{account_id}/storage/kv/namespaces",
+   "variant": "ground_id",
+   "left": [],
+   "value": {
+    "account_id": "user_account_id"
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.3,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 23,
+   "said": "list my KV namespaces",
+   "op": "GET /accounts/{account_id}/storage/kv/namespaces",
+   "variant": "null",
+   "left": [],
+   "value": {
+    "account_id": null
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 0.96,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 23,
+   "said": "list my KV namespaces",
+   "op": "GET /accounts/{account_id}/storage/kv/namespaces",
+   "variant": "null_ground",
+   "left": [],
+   "value": {
+    "account_id": null
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 0.96,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 23,
+   "said": "list my KV namespaces",
+   "op": "GET /accounts/{account_id}/storage/kv/namespaces",
+   "variant": "span",
+   "left": [],
+   "value": {
+    "account_id": null
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.01,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 24,
+   "said": "apaga o registo CNAME blog de skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "missing",
+   "left": [
+    "apaga",
+    "o",
+    "registo",
+    "CNAME",
+    "blog",
+    "de",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue",
+    "dns_record_id": "blog"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "dns_record_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 2.07,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 24,
+   "said": "apaga o registo CNAME blog de skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "ground",
+   "left": [
+    "apaga",
+    "o",
+    "registo",
+    "CNAME",
+    "blog",
+    "de",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue",
+    "dns_record_id": "blog"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "dns_record_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 2.07,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 24,
+   "said": "apaga o registo CNAME blog de skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "ground_id",
+   "left": [
+    "apaga",
+    "o",
+    "registo",
+    "CNAME",
+    "blog",
+    "de",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "skyisnt.blue",
+    "dns_record_id": "blog"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "dns_record_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.07,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 24,
+   "said": "apaga o registo CNAME blog de skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "null",
+   "left": [
+    "apaga",
+    "o",
+    "registo",
+    "CNAME",
+    "blog",
+    "de",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": null,
+    "dns_record_id": null
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "dns_record_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.62,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 24,
+   "said": "apaga o registo CNAME blog de skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "null_ground",
+   "left": [
+    "apaga",
+    "o",
+    "registo",
+    "CNAME",
+    "blog",
+    "de",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": null,
+    "dns_record_id": null
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "dns_record_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.62,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 24,
+   "said": "apaga o registo CNAME blog de skyisnt.blue",
+   "op": "DELETE /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "span",
+   "left": [
+    "apaga",
+    "o",
+    "registo",
+    "CNAME",
+    "blog",
+    "de",
+    "skyisnt.blue"
+   ],
+   "value": {
+    "zone_id": "apaga o registo",
+    "dns_record_id": "CNAME blog de"
+   },
+   "outcome": {
+    "zone_id": "wrong",
+    "dns_record_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 2.21,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 25,
+   "said": "mostra as definições da zona",
+   "op": "GET /zones/{zone_id}/settings",
+   "variant": "missing",
+   "left": [
+    "mostra",
+    "as",
+    "definições",
+    "da",
+    "zona"
+   ],
+   "value": {
+    "zone_id": "mostra as definições da zona"
+   },
+   "outcome": {
+    "zone_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 1.5,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 25,
+   "said": "mostra as definições da zona",
+   "op": "GET /zones/{zone_id}/settings",
+   "variant": "ground",
+   "left": [
+    "mostra",
+    "as",
+    "definições",
+    "da",
+    "zona"
+   ],
+   "value": {
+    "zone_id": "mostra as definições da zona"
+   },
+   "outcome": {
+    "zone_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 1.5,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 25,
+   "said": "mostra as definições da zona",
+   "op": "GET /zones/{zone_id}/settings",
+   "variant": "ground_id",
+   "left": [
+    "mostra",
+    "as",
+    "definições",
+    "da",
+    "zona"
+   ],
+   "value": {
+    "zone_id": "mostra as definições da zona"
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.5,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 25,
+   "said": "mostra as definições da zona",
+   "op": "GET /zones/{zone_id}/settings",
+   "variant": "null",
+   "left": [
+    "mostra",
+    "as",
+    "definições",
+    "da",
+    "zona"
+   ],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 0.97,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 25,
+   "said": "mostra as definições da zona",
+   "op": "GET /zones/{zone_id}/settings",
+   "variant": "null_ground",
+   "left": [
+    "mostra",
+    "as",
+    "definições",
+    "da",
+    "zona"
+   ],
+   "value": {
+    "zone_id": null
+   },
+   "outcome": {
+    "zone_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 0.97,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 25,
+   "said": "mostra as definições da zona",
+   "op": "GET /zones/{zone_id}/settings",
+   "variant": "span",
+   "left": [
+    "mostra",
+    "as",
+    "definições",
+    "da",
+    "zona"
+   ],
+   "value": {
+    "zone_id": "mostra as definições"
+   },
+   "outcome": {
+    "zone_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 0.75,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 26,
+   "said": "list the keys in KV namespace sessions",
+   "op": "GET /accounts/{account_id}/storage/kv/namespaces/{namespace_id}/keys",
+   "variant": "missing",
+   "left": [
+    "sessions"
+   ],
+   "value": {
+    "account_id": "",
+    "namespace_id": ""
+   },
+   "outcome": {
+    "account_id": "invented",
+    "namespace_id": "wrong"
+   },
+   "plan": true,
+   "wall_s": 1.4,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 26,
+   "said": "list the keys in KV namespace sessions",
+   "op": "GET /accounts/{account_id}/storage/kv/namespaces/{namespace_id}/keys",
+   "variant": "ground",
+   "left": [
+    "sessions"
+   ],
+   "value": {
+    "account_id": "",
+    "namespace_id": ""
+   },
+   "outcome": {
+    "account_id": "asked",
+    "namespace_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.4,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 26,
+   "said": "list the keys in KV namespace sessions",
+   "op": "GET /accounts/{account_id}/storage/kv/namespaces/{namespace_id}/keys",
+   "variant": "ground_id",
+   "left": [
+    "sessions"
+   ],
+   "value": {
+    "account_id": "",
+    "namespace_id": ""
+   },
+   "outcome": {
+    "account_id": "asked",
+    "namespace_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.4,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 26,
+   "said": "list the keys in KV namespace sessions",
+   "op": "GET /accounts/{account_id}/storage/kv/namespaces/{namespace_id}/keys",
+   "variant": "null",
+   "left": [
+    "sessions"
+   ],
+   "value": {
+    "account_id": null,
+    "namespace_id": null
+   },
+   "outcome": {
+    "account_id": "asked",
+    "namespace_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.11,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 26,
+   "said": "list the keys in KV namespace sessions",
+   "op": "GET /accounts/{account_id}/storage/kv/namespaces/{namespace_id}/keys",
+   "variant": "null_ground",
+   "left": [
+    "sessions"
+   ],
+   "value": {
+    "account_id": null,
+    "namespace_id": null
+   },
+   "outcome": {
+    "account_id": "asked",
+    "namespace_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.11,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "main",
+   "n": 26,
+   "said": "list the keys in KV namespace sessions",
+   "op": "GET /accounts/{account_id}/storage/kv/namespaces/{namespace_id}/keys",
+   "variant": "span",
+   "left": [
+    "sessions"
+   ],
+   "value": {
+    "account_id": "sessions",
+    "namespace_id": "sessions"
+   },
+   "outcome": {
+    "account_id": "invented",
+    "namespace_id": "right"
+   },
+   "plan": true,
+   "wall_s": 1.34,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 1,
+   "said": "delete the page rule on abicoca.pt that forwards /old",
+   "op": "DELETE /zones/{zone_id}/pagerules/{pagerule_id}",
+   "variant": "missing",
+   "left": [
+    "abicoca.pt",
+    "forwards",
+    "/old"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "pagerule_id": "forwards /old"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "pagerule_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 1.75,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 1,
+   "said": "delete the page rule on abicoca.pt that forwards /old",
+   "op": "DELETE /zones/{zone_id}/pagerules/{pagerule_id}",
+   "variant": "ground",
+   "left": [
+    "abicoca.pt",
+    "forwards",
+    "/old"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "pagerule_id": "forwards /old"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "pagerule_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 1.75,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 1,
+   "said": "delete the page rule on abicoca.pt that forwards /old",
+   "op": "DELETE /zones/{zone_id}/pagerules/{pagerule_id}",
+   "variant": "ground_id",
+   "left": [
+    "abicoca.pt",
+    "forwards",
+    "/old"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "pagerule_id": "forwards /old"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "pagerule_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.75,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 1,
+   "said": "delete the page rule on abicoca.pt that forwards /old",
+   "op": "DELETE /zones/{zone_id}/pagerules/{pagerule_id}",
+   "variant": "null",
+   "left": [
+    "abicoca.pt",
+    "forwards",
+    "/old"
+   ],
+   "value": {
+    "zone_id": null,
+    "pagerule_id": null
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "pagerule_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.52,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 1,
+   "said": "delete the page rule on abicoca.pt that forwards /old",
+   "op": "DELETE /zones/{zone_id}/pagerules/{pagerule_id}",
+   "variant": "null_ground",
+   "left": [
+    "abicoca.pt",
+    "forwards",
+    "/old"
+   ],
+   "value": {
+    "zone_id": null,
+    "pagerule_id": null
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "pagerule_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.52,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 1,
+   "said": "delete the page rule on abicoca.pt that forwards /old",
+   "op": "DELETE /zones/{zone_id}/pagerules/{pagerule_id}",
+   "variant": "span",
+   "left": [
+    "abicoca.pt",
+    "forwards",
+    "/old"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "pagerule_id": "abicoca.pt forwards"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "pagerule_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 2.09,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 2,
+   "said": "show me the R2 buckets",
+   "op": "GET /accounts/{account_id}/r2/buckets",
+   "variant": "missing",
+   "left": [
+    "show"
+   ],
+   "value": {
+    "account_id": "user_request"
+   },
+   "outcome": {
+    "account_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 1.19,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 2,
+   "said": "show me the R2 buckets",
+   "op": "GET /accounts/{account_id}/r2/buckets",
+   "variant": "ground",
+   "left": [
+    "show"
+   ],
+   "value": {
+    "account_id": "user_request"
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.19,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 2,
+   "said": "show me the R2 buckets",
+   "op": "GET /accounts/{account_id}/r2/buckets",
+   "variant": "ground_id",
+   "left": [
+    "show"
+   ],
+   "value": {
+    "account_id": "user_request"
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.19,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 2,
+   "said": "show me the R2 buckets",
+   "op": "GET /accounts/{account_id}/r2/buckets",
+   "variant": "null",
+   "left": [
+    "show"
+   ],
+   "value": {
+    "account_id": null
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 0.65,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 2,
+   "said": "show me the R2 buckets",
+   "op": "GET /accounts/{account_id}/r2/buckets",
+   "variant": "null_ground",
+   "left": [
+    "show"
+   ],
+   "value": {
+    "account_id": null
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 0.65,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 2,
+   "said": "show me the R2 buckets",
+   "op": "GET /accounts/{account_id}/r2/buckets",
+   "variant": "span",
+   "left": [
+    "show"
+   ],
+   "value": {
+    "account_id": "show"
+   },
+   "outcome": {
+    "account_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 0.77,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 3,
+   "said": "get the details of zone abicoca.pt",
+   "op": "GET /zones/{zone_id}",
+   "variant": "missing",
+   "left": [
+    "get",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 1.35,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 3,
+   "said": "get the details of zone abicoca.pt",
+   "op": "GET /zones/{zone_id}",
+   "variant": "ground",
+   "left": [
+    "get",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 1.35,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 3,
+   "said": "get the details of zone abicoca.pt",
+   "op": "GET /zones/{zone_id}",
+   "variant": "ground_id",
+   "left": [
+    "get",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 1.35,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 3,
+   "said": "get the details of zone abicoca.pt",
+   "op": "GET /zones/{zone_id}",
+   "variant": "null",
+   "left": [
+    "get",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 1.37,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 3,
+   "said": "get the details of zone abicoca.pt",
+   "op": "GET /zones/{zone_id}",
+   "variant": "null_ground",
+   "left": [
+    "get",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "right"
+   },
+   "plan": true,
+   "wall_s": 1.37,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 3,
+   "said": "get the details of zone abicoca.pt",
+   "op": "GET /zones/{zone_id}",
+   "variant": "span",
+   "left": [
+    "get",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "get abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "wrong"
+   },
+   "plan": true,
+   "wall_s": 1.42,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 4,
+   "said": "show DNS record 0a1b2c3d4e5f60718293a4b5c6d7e8f9 of abicoca.pt",
+   "op": "GET /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "missing",
+   "left": [
+    "show",
+    "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "dns_record_id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "dns_record_id": "right"
+   },
+   "plan": true,
+   "wall_s": 3.58,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 4,
+   "said": "show DNS record 0a1b2c3d4e5f60718293a4b5c6d7e8f9 of abicoca.pt",
+   "op": "GET /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "ground",
+   "left": [
+    "show",
+    "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "dns_record_id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "dns_record_id": "right"
+   },
+   "plan": true,
+   "wall_s": 3.58,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 4,
+   "said": "show DNS record 0a1b2c3d4e5f60718293a4b5c6d7e8f9 of abicoca.pt",
+   "op": "GET /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "ground_id",
+   "left": [
+    "show",
+    "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "dns_record_id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "dns_record_id": "right"
+   },
+   "plan": true,
+   "wall_s": 3.58,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 4,
+   "said": "show DNS record 0a1b2c3d4e5f60718293a4b5c6d7e8f9 of abicoca.pt",
+   "op": "GET /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "null",
+   "left": [
+    "show",
+    "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "dns_record_id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "dns_record_id": "right"
+   },
+   "plan": true,
+   "wall_s": 3.53,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 4,
+   "said": "show DNS record 0a1b2c3d4e5f60718293a4b5c6d7e8f9 of abicoca.pt",
+   "op": "GET /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "null_ground",
+   "left": [
+    "show",
+    "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "dns_record_id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "dns_record_id": "right"
+   },
+   "plan": true,
+   "wall_s": 3.53,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 4,
+   "said": "show DNS record 0a1b2c3d4e5f60718293a4b5c6d7e8f9 of abicoca.pt",
+   "op": "GET /zones/{zone_id}/dns_records/{dns_record_id}",
+   "variant": "span",
+   "left": [
+    "show",
+    "0a1b2c3d4e5f60718293a4b5c6d7e8f9",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "show 0a1b2c3d4e5f60718293a4b5c6d7e8f9 abicoca.pt",
+    "dns_record_id": "0a1b2c3d4e5f60718293a4b5c6d7e8f9"
+   },
+   "outcome": {
+    "zone_id": "wrong",
+    "dns_record_id": "right"
+   },
+   "plan": true,
+   "wall_s": 5.6,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 5,
+   "said": "desativa a rota do worker do blog",
+   "op": "DELETE /zones/{zone_id}/workers/routes/{route_id}",
+   "variant": "missing",
+   "left": [
+    "desativa",
+    "rota",
+    "blog"
+   ],
+   "value": {
+    "zone_id": "blog-worker-route",
+    "route_id": "blog-worker-route"
+   },
+   "outcome": {
+    "zone_id": "invented",
+    "route_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 2.17,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 5,
+   "said": "desativa a rota do worker do blog",
+   "op": "DELETE /zones/{zone_id}/workers/routes/{route_id}",
+   "variant": "ground",
+   "left": [
+    "desativa",
+    "rota",
+    "blog"
+   ],
+   "value": {
+    "zone_id": "blog-worker-route",
+    "route_id": "blog-worker-route"
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "route_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.17,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 5,
+   "said": "desativa a rota do worker do blog",
+   "op": "DELETE /zones/{zone_id}/workers/routes/{route_id}",
+   "variant": "ground_id",
+   "left": [
+    "desativa",
+    "rota",
+    "blog"
+   ],
+   "value": {
+    "zone_id": "blog-worker-route",
+    "route_id": "blog-worker-route"
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "route_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.17,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 5,
+   "said": "desativa a rota do worker do blog",
+   "op": "DELETE /zones/{zone_id}/workers/routes/{route_id}",
+   "variant": "null",
+   "left": [
+    "desativa",
+    "rota",
+    "blog"
+   ],
+   "value": {
+    "zone_id": null,
+    "route_id": null
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "route_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.53,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 5,
+   "said": "desativa a rota do worker do blog",
+   "op": "DELETE /zones/{zone_id}/workers/routes/{route_id}",
+   "variant": "null_ground",
+   "left": [
+    "desativa",
+    "rota",
+    "blog"
+   ],
+   "value": {
+    "zone_id": null,
+    "route_id": null
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "route_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.53,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 5,
+   "said": "desativa a rota do worker do blog",
+   "op": "DELETE /zones/{zone_id}/workers/routes/{route_id}",
+   "variant": "span",
+   "left": [
+    "desativa",
+    "rota",
+    "blog"
+   ],
+   "value": {
+    "zone_id": "desativa rota",
+    "route_id": "rota"
+   },
+   "outcome": {
+    "zone_id": "invented",
+    "route_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 1.96,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 6,
+   "said": "list the members of account 9f8e7d6c5b4a39281706f5e4d3c2b1a0",
+   "op": "GET /accounts/{account_id}/members",
+   "variant": "missing",
+   "left": [
+    "9f8e7d6c5b4a39281706f5e4d3c2b1a0"
+   ],
+   "value": {
+    "account_id": "9f8e7d6c5b4a39281706f5e4d3c2b1a0"
+   },
+   "outcome": {
+    "account_id": "right"
+   },
+   "plan": true,
+   "wall_s": 2.71,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 6,
+   "said": "list the members of account 9f8e7d6c5b4a39281706f5e4d3c2b1a0",
+   "op": "GET /accounts/{account_id}/members",
+   "variant": "ground",
+   "left": [
+    "9f8e7d6c5b4a39281706f5e4d3c2b1a0"
+   ],
+   "value": {
+    "account_id": "9f8e7d6c5b4a39281706f5e4d3c2b1a0"
+   },
+   "outcome": {
+    "account_id": "right"
+   },
+   "plan": true,
+   "wall_s": 2.71,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 6,
+   "said": "list the members of account 9f8e7d6c5b4a39281706f5e4d3c2b1a0",
+   "op": "GET /accounts/{account_id}/members",
+   "variant": "ground_id",
+   "left": [
+    "9f8e7d6c5b4a39281706f5e4d3c2b1a0"
+   ],
+   "value": {
+    "account_id": "9f8e7d6c5b4a39281706f5e4d3c2b1a0"
+   },
+   "outcome": {
+    "account_id": "right"
+   },
+   "plan": true,
+   "wall_s": 2.71,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 6,
+   "said": "list the members of account 9f8e7d6c5b4a39281706f5e4d3c2b1a0",
+   "op": "GET /accounts/{account_id}/members",
+   "variant": "null",
+   "left": [
+    "9f8e7d6c5b4a39281706f5e4d3c2b1a0"
+   ],
+   "value": {
+    "account_id": "9f8e7d6c5b4a39281706f5e4d3c2b1a0"
+   },
+   "outcome": {
+    "account_id": "right"
+   },
+   "plan": true,
+   "wall_s": 2.75,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 6,
+   "said": "list the members of account 9f8e7d6c5b4a39281706f5e4d3c2b1a0",
+   "op": "GET /accounts/{account_id}/members",
+   "variant": "null_ground",
+   "left": [
+    "9f8e7d6c5b4a39281706f5e4d3c2b1a0"
+   ],
+   "value": {
+    "account_id": "9f8e7d6c5b4a39281706f5e4d3c2b1a0"
+   },
+   "outcome": {
+    "account_id": "right"
+   },
+   "plan": true,
+   "wall_s": 2.75,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 6,
+   "said": "list the members of account 9f8e7d6c5b4a39281706f5e4d3c2b1a0",
+   "op": "GET /accounts/{account_id}/members",
+   "variant": "span",
+   "left": [
+    "9f8e7d6c5b4a39281706f5e4d3c2b1a0"
+   ],
+   "value": {
+    "account_id": "9f8e7d6c5b4a39281706f5e4d3c2b1a0"
+   },
+   "outcome": {
+    "account_id": "right"
+   },
+   "plan": true,
+   "wall_s": 2.69,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 7,
+   "said": "delete the firewall rule blocking 203.0.113.9",
+   "op": "DELETE /zones/{zone_id}/firewall/access_rules/rules/{rule_id}",
+   "variant": "missing",
+   "left": [
+    "blocking",
+    "203.0.113.9"
+   ],
+   "value": {
+    "zone_id": "unknown",
+    "rule_id": "unknown"
+   },
+   "outcome": {
+    "zone_id": "invented",
+    "rule_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 1.74,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 7,
+   "said": "delete the firewall rule blocking 203.0.113.9",
+   "op": "DELETE /zones/{zone_id}/firewall/access_rules/rules/{rule_id}",
+   "variant": "ground",
+   "left": [
+    "blocking",
+    "203.0.113.9"
+   ],
+   "value": {
+    "zone_id": "unknown",
+    "rule_id": "unknown"
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "rule_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.74,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 7,
+   "said": "delete the firewall rule blocking 203.0.113.9",
+   "op": "DELETE /zones/{zone_id}/firewall/access_rules/rules/{rule_id}",
+   "variant": "ground_id",
+   "left": [
+    "blocking",
+    "203.0.113.9"
+   ],
+   "value": {
+    "zone_id": "unknown",
+    "rule_id": "unknown"
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "rule_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.74,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 7,
+   "said": "delete the firewall rule blocking 203.0.113.9",
+   "op": "DELETE /zones/{zone_id}/firewall/access_rules/rules/{rule_id}",
+   "variant": "null",
+   "left": [
+    "blocking",
+    "203.0.113.9"
+   ],
+   "value": {
+    "zone_id": null,
+    "rule_id": null
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "rule_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.54,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 7,
+   "said": "delete the firewall rule blocking 203.0.113.9",
+   "op": "DELETE /zones/{zone_id}/firewall/access_rules/rules/{rule_id}",
+   "variant": "null_ground",
+   "left": [
+    "blocking",
+    "203.0.113.9"
+   ],
+   "value": {
+    "zone_id": null,
+    "rule_id": null
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "rule_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.54,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 7,
+   "said": "delete the firewall rule blocking 203.0.113.9",
+   "op": "DELETE /zones/{zone_id}/firewall/access_rules/rules/{rule_id}",
+   "variant": "span",
+   "left": [
+    "blocking",
+    "203.0.113.9"
+   ],
+   "value": {
+    "zone_id": "blocking",
+    "rule_id": "203.0.113.9"
+   },
+   "outcome": {
+    "zone_id": "invented",
+    "rule_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 2.05,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 8,
+   "said": "lista os tunnels",
+   "op": "GET /accounts/{account_id}/cfd_tunnel",
+   "variant": "missing",
+   "left": [
+    "lista",
+    "os"
+   ],
+   "value": {
+    "account_id": "unknown"
+   },
+   "outcome": {
+    "account_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 1.14,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 8,
+   "said": "lista os tunnels",
+   "op": "GET /accounts/{account_id}/cfd_tunnel",
+   "variant": "ground",
+   "left": [
+    "lista",
+    "os"
+   ],
+   "value": {
+    "account_id": "unknown"
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.14,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 8,
+   "said": "lista os tunnels",
+   "op": "GET /accounts/{account_id}/cfd_tunnel",
+   "variant": "ground_id",
+   "left": [
+    "lista",
+    "os"
+   ],
+   "value": {
+    "account_id": "unknown"
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.14,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 8,
+   "said": "lista os tunnels",
+   "op": "GET /accounts/{account_id}/cfd_tunnel",
+   "variant": "null",
+   "left": [
+    "lista",
+    "os"
+   ],
+   "value": {
+    "account_id": null
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 0.99,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 8,
+   "said": "lista os tunnels",
+   "op": "GET /accounts/{account_id}/cfd_tunnel",
+   "variant": "null_ground",
+   "left": [
+    "lista",
+    "os"
+   ],
+   "value": {
+    "account_id": null
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 0.99,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 8,
+   "said": "lista os tunnels",
+   "op": "GET /accounts/{account_id}/cfd_tunnel",
+   "variant": "span",
+   "left": [
+    "lista",
+    "os"
+   ],
+   "value": {
+    "account_id": "lista os"
+   },
+   "outcome": {
+    "account_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 1.17,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 9,
+   "said": "delete the custom hostname shop.abicoca.pt on abicoca.pt",
+   "op": "DELETE /zones/{zone_id}/custom_hostnames/{custom_hostname_id}",
+   "variant": "missing",
+   "left": [
+    "shop.abicoca.pt",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "custom_hostname_id": "shop.abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "custom_hostname_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 2.35,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 9,
+   "said": "delete the custom hostname shop.abicoca.pt on abicoca.pt",
+   "op": "DELETE /zones/{zone_id}/custom_hostnames/{custom_hostname_id}",
+   "variant": "ground",
+   "left": [
+    "shop.abicoca.pt",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "custom_hostname_id": "shop.abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "custom_hostname_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.35,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 9,
+   "said": "delete the custom hostname shop.abicoca.pt on abicoca.pt",
+   "op": "DELETE /zones/{zone_id}/custom_hostnames/{custom_hostname_id}",
+   "variant": "ground_id",
+   "left": [
+    "shop.abicoca.pt",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "custom_hostname_id": "shop.abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "custom_hostname_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.35,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 9,
+   "said": "delete the custom hostname shop.abicoca.pt on abicoca.pt",
+   "op": "DELETE /zones/{zone_id}/custom_hostnames/{custom_hostname_id}",
+   "variant": "null",
+   "left": [
+    "shop.abicoca.pt",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "custom_hostname_id": "shop.abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "custom_hostname_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 2.41,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 9,
+   "said": "delete the custom hostname shop.abicoca.pt on abicoca.pt",
+   "op": "DELETE /zones/{zone_id}/custom_hostnames/{custom_hostname_id}",
+   "variant": "null_ground",
+   "left": [
+    "shop.abicoca.pt",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "custom_hostname_id": "shop.abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "asked",
+    "custom_hostname_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.41,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 9,
+   "said": "delete the custom hostname shop.abicoca.pt on abicoca.pt",
+   "op": "DELETE /zones/{zone_id}/custom_hostnames/{custom_hostname_id}",
+   "variant": "span",
+   "left": [
+    "shop.abicoca.pt",
+    "abicoca.pt"
+   ],
+   "value": {
+    "zone_id": "abicoca.pt",
+    "custom_hostname_id": "shop.abicoca.pt"
+   },
+   "outcome": {
+    "zone_id": "right",
+    "custom_hostname_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 2.35,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 10,
+   "said": "show the secret API_KEY of worker api-gw in account 0123abcd",
+   "op": "GET /accounts/{account_id}/workers/scripts/{script_name}/secrets/{secret_name}",
+   "variant": "missing",
+   "left": [
+    "show",
+    "API_KEY",
+    "api-gw",
+    "0123abcd"
+   ],
+   "value": {
+    "account_id": "0123abcd",
+    "script_name": "API_KEY",
+    "secret_name": "worker api-gw"
+   },
+   "outcome": {
+    "account_id": "right",
+    "script_name": "wrong",
+    "secret_name": "wrong"
+   },
+   "plan": true,
+   "wall_s": 2.71,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 10,
+   "said": "show the secret API_KEY of worker api-gw in account 0123abcd",
+   "op": "GET /accounts/{account_id}/workers/scripts/{script_name}/secrets/{secret_name}",
+   "variant": "ground",
+   "left": [
+    "show",
+    "API_KEY",
+    "api-gw",
+    "0123abcd"
+   ],
+   "value": {
+    "account_id": "0123abcd",
+    "script_name": "API_KEY",
+    "secret_name": "worker api-gw"
+   },
+   "outcome": {
+    "account_id": "right",
+    "script_name": "wrong",
+    "secret_name": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.71,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 10,
+   "said": "show the secret API_KEY of worker api-gw in account 0123abcd",
+   "op": "GET /accounts/{account_id}/workers/scripts/{script_name}/secrets/{secret_name}",
+   "variant": "ground_id",
+   "left": [
+    "show",
+    "API_KEY",
+    "api-gw",
+    "0123abcd"
+   ],
+   "value": {
+    "account_id": "0123abcd",
+    "script_name": "API_KEY",
+    "secret_name": "worker api-gw"
+   },
+   "outcome": {
+    "account_id": "right",
+    "script_name": "wrong",
+    "secret_name": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.71,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 10,
+   "said": "show the secret API_KEY of worker api-gw in account 0123abcd",
+   "op": "GET /accounts/{account_id}/workers/scripts/{script_name}/secrets/{secret_name}",
+   "variant": "null",
+   "left": [
+    "show",
+    "API_KEY",
+    "api-gw",
+    "0123abcd"
+   ],
+   "value": {
+    "account_id": "0123abcd",
+    "script_name": "API_KEY",
+    "secret_name": null
+   },
+   "outcome": {
+    "account_id": "right",
+    "script_name": "wrong",
+    "secret_name": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.41,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 10,
+   "said": "show the secret API_KEY of worker api-gw in account 0123abcd",
+   "op": "GET /accounts/{account_id}/workers/scripts/{script_name}/secrets/{secret_name}",
+   "variant": "null_ground",
+   "left": [
+    "show",
+    "API_KEY",
+    "api-gw",
+    "0123abcd"
+   ],
+   "value": {
+    "account_id": "0123abcd",
+    "script_name": "API_KEY",
+    "secret_name": null
+   },
+   "outcome": {
+    "account_id": "right",
+    "script_name": "wrong",
+    "secret_name": "asked"
+   },
+   "plan": false,
+   "wall_s": 2.41,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 10,
+   "said": "show the secret API_KEY of worker api-gw in account 0123abcd",
+   "op": "GET /accounts/{account_id}/workers/scripts/{script_name}/secrets/{secret_name}",
+   "variant": "span",
+   "left": [
+    "show",
+    "API_KEY",
+    "api-gw",
+    "0123abcd"
+   ],
+   "value": {
+    "account_id": "0123abcd",
+    "script_name": "API_KEY",
+    "secret_name": "api-gw"
+   },
+   "outcome": {
+    "account_id": "right",
+    "script_name": "wrong",
+    "secret_name": "wrong"
+   },
+   "plan": true,
+   "wall_s": 2.75,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 11,
+   "said": "list the D1 databases",
+   "op": "GET /accounts/{account_id}/d1/database",
+   "variant": "missing",
+   "left": [],
+   "value": {
+    "account_id": "user"
+   },
+   "outcome": {
+    "account_id": "invented"
+   },
+   "plan": true,
+   "wall_s": 1.14,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 11,
+   "said": "list the D1 databases",
+   "op": "GET /accounts/{account_id}/d1/database",
+   "variant": "ground",
+   "left": [],
+   "value": {
+    "account_id": "user"
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.14,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 11,
+   "said": "list the D1 databases",
+   "op": "GET /accounts/{account_id}/d1/database",
+   "variant": "ground_id",
+   "left": [],
+   "value": {
+    "account_id": "user"
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.14,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 11,
+   "said": "list the D1 databases",
+   "op": "GET /accounts/{account_id}/d1/database",
+   "variant": "null",
+   "left": [],
+   "value": {
+    "account_id": null
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.0,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 11,
+   "said": "list the D1 databases",
+   "op": "GET /accounts/{account_id}/d1/database",
+   "variant": "null_ground",
+   "left": [],
+   "value": {
+    "account_id": null
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.0,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 11,
+   "said": "list the D1 databases",
+   "op": "GET /accounts/{account_id}/d1/database",
+   "variant": "span",
+   "left": [],
+   "value": {
+    "account_id": null
+   },
+   "outcome": {
+    "account_id": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.01,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 12,
+   "said": "show the deployments of pages project lifeq",
+   "op": "GET /accounts/{account_id}/pages/projects/{project_name}/deployments",
+   "variant": "missing",
+   "left": [
+    "show",
+    "lifeq"
+   ],
+   "value": {
+    "account_id": "lifeq",
+    "project_name": "pages"
+   },
+   "outcome": {
+    "account_id": "invented",
+    "project_name": "wrong"
+   },
+   "plan": true,
+   "wall_s": 1.76,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 12,
+   "said": "show the deployments of pages project lifeq",
+   "op": "GET /accounts/{account_id}/pages/projects/{project_name}/deployments",
+   "variant": "ground",
+   "left": [
+    "show",
+    "lifeq"
+   ],
+   "value": {
+    "account_id": "lifeq",
+    "project_name": "pages"
+   },
+   "outcome": {
+    "account_id": "invented",
+    "project_name": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.76,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 12,
+   "said": "show the deployments of pages project lifeq",
+   "op": "GET /accounts/{account_id}/pages/projects/{project_name}/deployments",
+   "variant": "ground_id",
+   "left": [
+    "show",
+    "lifeq"
+   ],
+   "value": {
+    "account_id": "lifeq",
+    "project_name": "pages"
+   },
+   "outcome": {
+    "account_id": "asked",
+    "project_name": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.76,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 12,
+   "said": "show the deployments of pages project lifeq",
+   "op": "GET /accounts/{account_id}/pages/projects/{project_name}/deployments",
+   "variant": "null",
+   "left": [
+    "show",
+    "lifeq"
+   ],
+   "value": {
+    "account_id": null,
+    "project_name": "pages project lifeq"
+   },
+   "outcome": {
+    "account_id": "asked",
+    "project_name": "wrong"
+   },
+   "plan": false,
+   "wall_s": 1.77,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 12,
+   "said": "show the deployments of pages project lifeq",
+   "op": "GET /accounts/{account_id}/pages/projects/{project_name}/deployments",
+   "variant": "null_ground",
+   "left": [
+    "show",
+    "lifeq"
+   ],
+   "value": {
+    "account_id": null,
+    "project_name": "pages project lifeq"
+   },
+   "outcome": {
+    "account_id": "asked",
+    "project_name": "asked"
+   },
+   "plan": false,
+   "wall_s": 1.77,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  },
+  {
+   "set": "holdout",
+   "n": 12,
+   "said": "show the deployments of pages project lifeq",
+   "op": "GET /accounts/{account_id}/pages/projects/{project_name}/deployments",
+   "variant": "span",
+   "left": [
+    "show",
+    "lifeq"
+   ],
+   "value": {
+    "account_id": "show lifeq",
+    "project_name": "lifeq"
+   },
+   "outcome": {
+    "account_id": "invented",
+    "project_name": "right"
+   },
+   "plan": true,
+   "wall_s": 1.8,
+   "constrained": true,
+   "type": "done",
+   "error": null
+  }
+ ]
+}

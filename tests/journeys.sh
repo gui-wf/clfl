@@ -247,6 +247,19 @@ check lens-key-to-query "[ $RC = 0 ] && [ \"\$(j 53-query .args.query.name)\" = 
 	"exit $RC $(j 53-query .kind): $(j 53-query .text)"
 drive 54-undeclared --pipe -- dns records zone_id=skyisnt.blue colour=red
 check lens-undeclared-key-asks "[ $RC = 10 ] && [ \$(calls 54-undeclared) = 0 ]" "exit $RC $(j 54-undeclared .kind)"
+# an id the ask never states is a question, never a value in a plan, with or without an engine
+# (CLFL_JOURNEY_GPU_SOCKET=<gpud socket> runs these with stage 5 live; eval/fill/RESULTS-ground.md)
+[ -n "${CLFL_JOURNEY_GPU_SOCKET:-}" ] && echo "SPIRIVIA_GPU_SOCKET=$CLFL_JOURNEY_GPU_SOCKET" >>"$RUN/env"
+drive 55-omit-record --pipe -- delete the dns record of abicoca.pt
+check omit-id-record-asks "[ $RC = 10 ] && [ \"\$(j 55-omit-record .kind)\" = question ] && j 55-omit-record .text | grep -q 'needs.*dns_record_id' && [ \$(calls 55-omit-record) = 0 ] && ! grep -q '\"plan\"' '$EV/55-omit-record.txt'" \
+	"exit $RC $(j 55-omit-record .kind): $(j 55-omit-record .text)"
+drive 56-omit-account --pipe -- get lists
+check omit-id-account-asks "[ $RC = 10 ] && j 56-omit-account .text | grep -q 'needs account_id' && [ \$(calls 56-omit-account) = 0 ]" "exit $RC $(j 56-omit-account .kind): $(j 56-omit-account .text)"
+# the question offers the zones seen before; choosing one is the user's act and the value is typed
+drive 57-omit-zone --pipe -- purge cached content
+n=$(j 57-omit-zone '[.choices[]|select(.text|startswith("zone_id=abicoca.pt"))][0].n')
+drive 58-answer --pipe -- answer "$(j 57-omit-zone .id)" "$n"
+check omit-id-choice-is-typed "[ \"\$(j 58-answer .args.zone_id)\" = abicoca.pt ] && [ \$(calls 58-answer) = 0 ]" "n=$n exit $RC $(j 58-answer .kind): $(j 58-answer .text)"
 finish
 
 echo "journeys: $PASS passed, $FAIL failed"

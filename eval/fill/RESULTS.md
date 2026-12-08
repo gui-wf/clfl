@@ -63,3 +63,5 @@ parses the reply as the value itself; `first_object` is gone. Interactive in the
 
 Open: the invented values (try a check that the filled value, or a near form of it, occurs in the ask; "always use
 https" to `always_use_https` shows it cannot be a verbatim match); more asks to separate 13 from 14 of 19.
+
+Follow-up 2026-12-08: the invented values are closed in [RESULTS-ground.md](RESULTS-ground.md).

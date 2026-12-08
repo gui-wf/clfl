@@ -76,6 +76,7 @@ CATALOG = [
     ["GET", "/accounts/{account_id}/rules/lists", "Get lists"],
     ["GET", "/zones/{zone_id}/dns_records", "List DNS Records", {"name": "string", "type": "string"}],
     ["POST", "/zones/{zone_id}/purge_cache", "Purge Cached Content", None, {"purge_everything": "boolean"}],
+    ["DELETE", "/zones/{zone_id}/dns_records/{dns_record_id}", "Delete DNS Record"],
 ]
 LENS_TOOLS = [
     tool("search", "Search the API spec with a JS program.", {"code": S}, ["code"], True, "offline_access"),
