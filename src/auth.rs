@@ -594,7 +594,7 @@ pub async fn ensure(needed: &BTreeSet<Scope>, how: Consent, hold: Holding, st: &
 }
 
 /// The command that opens a URL for the user: $BROWSER (first entry, `%s` replaced), else
-/// xdg-open only when a display exists. Never a guess beyond that.
+/// `open` on macOS, xdg-open only when a display exists. Never a guess beyond that.
 fn opener(url: &str) -> Option<std::process::Command> {
 	if let Some(b) = std::env::var("BROWSER").ok().filter(|b| !b.trim().is_empty()) {
 		let first = b.split(':').next().unwrap_or_default().to_string();
@@ -609,6 +609,11 @@ fn opener(url: &str) -> Option<std::process::Command> {
 		}
 		let mut c = std::process::Command::new(&parts[0]);
 		c.args(&parts[1..]);
+		return Some(c);
+	}
+	if cfg!(target_os = "macos") {
+		let mut c = std::process::Command::new("open");
+		c.arg(url);
 		return Some(c);
 	}
 	if std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some() {

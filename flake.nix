@@ -9,7 +9,7 @@
       each = f: nixpkgs.lib.genAttrs systems (s: f nixpkgs.legacyPackages.${s});
       clflFor = pkgs: pkgs.rustPlatform.buildRustPackage {
         pname = "clfl";
-        version = "0.1.0";
+        version = (nixpkgs.lib.importTOML ./Cargo.toml).package.version;
         src = nixpkgs.lib.cleanSourceWith {
           src = ./.;
           filter = p: _: !(nixpkgs.lib.hasInfix "/.verify" p || nixpkgs.lib.hasInfix "/target" p || nixpkgs.lib.hasInfix "/eval/" p);
@@ -23,7 +23,12 @@
         meta = { mainProgram = "clfl"; license = nixpkgs.lib.licenses.mit; };
       };
     in {
-      packages = each (pkgs: { default = clflFor pkgs; clfl = clflFor pkgs; });
+      # static: one musl binary with no runtime dependencies, for the release artifacts
+      packages = each (pkgs: {
+        default = clflFor pkgs;
+        clfl = clflFor pkgs;
+        static = clflFor pkgs.pkgsStatic;
+      });
 
       apps = each (pkgs: {
         default = { type = "app"; program = "${clflFor pkgs}/bin/clfl"; };

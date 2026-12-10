@@ -52,7 +52,7 @@ clfl: say what you want done on your Cloudflare account, in your own words.
   clfl tools                   every operation the server offers
   clfl whoami                  who you are logged in as, your scopes, and the server's own
                                word on the account when it has a whoami tool
-  clfl login [scopes] [for 2h] | logout yes | server [url]
+  clfl login [scopes] [for 2h] | logout yes | server [url] | --version
 
 Reads run at once and say how your words were read. Writes never run on their own: they come
 back as a plan (exit 11) with its checks and undo. A write runs when the account owner authorizes
@@ -88,6 +88,10 @@ struct App {
 
 fn main() {
 	let argv: Vec<String> = std::env::args().skip(1).collect();
+	if let [a] = argv.as_slice() && matches!(a.as_str(), "--version" | "-V" | "version") {
+		println!("clfl {}", env!("CARGO_PKG_VERSION"));
+		std::process::exit(0);
+	}
 	let (cmd, o) = words::parse(&argv);
 	if cmd == Command::Help {
 		// plain text on a pipe too: it is read once, by a person or an agent, before any JSON
