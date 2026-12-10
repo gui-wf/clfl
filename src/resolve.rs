@@ -39,6 +39,8 @@ pub struct Candidate {
 	pub notes: Vec<String>,
 	pub used: Vec<usize>,
 	pub form: bool,
+	/// The op's content words the user did not say (normalised).
+	pub missed: Vec<String>,
 }
 
 /// Read verbs that a person leaves unsaid: "dns records" lists them.
@@ -272,6 +274,7 @@ fn lexical(op: &Op, free: &[(usize, String)]) -> Candidate {
 	let mut notes = Vec::new();
 	let mut covered = 0;
 	let mut form = false;
+	let mut missed = Vec::new();
 	for (orig, n) in &pairs {
 		let best = free
 			.iter()
@@ -288,9 +291,11 @@ fn lexical(op: &Op, free: &[(usize, String)]) -> Candidate {
 				form = true;
 				notes.push(format!("\"{w}\" read as {orig} (form {s:.2})"));
 			}
+		} else {
+			missed.push(n.clone());
 		}
 	}
-	Candidate { op: op.id.clone(), covered, of: pairs.len(), notes, used, form }
+	Candidate { op: op.id.clone(), covered, of: pairs.len(), notes, used, form, missed }
 }
 
 fn new_question(said: &[String], text: String, choices: Vec<(String, Then)>, notes: Vec<String>) -> Question {
@@ -521,6 +526,47 @@ fn read_value(field: &str, v: &str, seen: &Seen, notes: &mut Vec<String>) -> (St
 	(v.into(), Provenance::Typed)
 }
 
+/// The one word of `c`'s op the user left unsaid, when the rest of the words imply it (open.md #24):
+/// "delete the www record of abicoca.pt" leaves out "dns" of Delete DNS Record. It is implied when
+/// it qualifies a word the user did say, before it in one segment of the op's own path (`dns_records`:
+/// dns before record; "show dns entries" leaves out the noun, and stays near), and a word left over names a value seen for one of the op's required
+/// parameters (abicoca.pt, a zone): the user named the thing that holds it. A word left over that
+/// the repertoire uses to name operations ("add" in "add a TXT record to ...") says the user meant
+/// another one, so nothing is implied. Returns the note, or None.
+fn implied(op: &Op, c: &Candidate, free: &[(usize, String)], seen: &Seen, vocab: &BTreeSet<String>) -> Option<String> {
+	let [gone] = c.missed.as_slice() else { return None };
+	if c.covered == 0 {
+		return None;
+	}
+	let other = |w: &str| {
+		let l = w.to_lowercase();
+		!STOP.contains(&l.as_str()) && !IMPLIED_READ.contains(&l.as_str()) && vocab.contains(&norm(&l))
+	};
+	if free.iter().any(|(i, w)| !c.used.contains(i) && other(w)) {
+		return None;
+	}
+	let said: Vec<String> = content_words(op).into_iter().filter(|w| w != gone).collect();
+	let path = match &op.via {
+		Invocation::Lens { path, .. } => path.clone(),
+		Invocation::Tool { name } => name.clone(),
+	};
+	let seg = path.split('/').filter(|s| !s.starts_with('{')).find(|s| {
+		let t: Vec<String> = tokens(s).iter().map(|w| norm(w)).collect();
+		// the unsaid word qualifies a said one after it (dns before records), never the noun itself
+		t.iter().position(|w| w == gone).is_some_and(|g| t[g + 1..].iter().any(|w| said.contains(w)))
+	})?;
+	let value = free.iter().filter(|(i, _)| !c.used.contains(i)).find_map(|(_, w)| {
+		guard::required(&op.input).iter().find_map(|p| {
+			let known = seen.for_field(p)?;
+			let wl = w.to_lowercase();
+			known.iter().find(|k| k.to_lowercase() == wl).or_else(|| inside(w, known.iter())).map(|k| (w.clone(), k.clone(), field_kind(p)))
+		})
+	})?;
+	let (w, k, kind) = value;
+	let named = if w.to_lowercase() == k.to_lowercase() { format!("\"{w}\" names the {kind} {k}") } else { format!("\"{w}\" names a name inside the {kind} {k}") };
+	Some(format!("\"{gone}\" taken as said: {named}, and {seg} is what the op reads or changes there"))
+}
+
 pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, ClflError> {
 	let said = cx.input.raw.clone();
 	let (free, kv) = split(&cx.input.words);
@@ -530,7 +576,12 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 	// stages 0 to 2: an op the user chose, then history, then exact and form words
 	let (stage, cand) = if let Some(id) = &cx.chosen {
 		let op = cx.rep.op(id).ok_or_else(|| ClflError::usage(format!("{id} is no longer offered")))?;
-		(StageId::Chosen, Candidate { op: id.clone(), ..lexical(op, &free) })
+		let mut c = Candidate { op: id.clone(), ..lexical(op, &free) };
+		// a chosen op read again after a lookup keeps saying which word was implied
+		if let Some(n) = implied(op, &c, &free, cx.seen, &vocabulary(cx.rep)) {
+			c.notes.push(n);
+		}
+		(StageId::Chosen, c)
 	} else if let Some(hit) = cx.history.alias(&phrase, cx.rep) {
 		let op = cx.rep.op(&hit.op).expect("alias checks the op exists");
 		let mut c = lexical(op, &free);
@@ -546,6 +597,10 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 		let vocab = vocabulary(cx.rep);
 		let gap = |c: &Candidate| cx.rep.op(&c.op).map(|o| unfillable(o, c, &free, &kv, &vocab)).unwrap_or(usize::MAX);
 		let mut full = full;
+		// no op has every word said: one whose single unsaid word the rest imply reads as full (open.md #24)
+		if full.is_empty() {
+			full = all.iter().filter(|c| cx.rep.op(&c.op).and_then(|o| implied(o, c, &free, cx.seen, &vocab)).is_some()).collect();
+		}
 		full.sort_by(|a, b| b.covered.cmp(&a.covered).then(gap(a).cmp(&gap(b))).then(a.of.cmp(&b.of)));
 		if full.is_empty() {
 			// stage 3 and 4: meaning builds a shortlist, the decision model would re-rank it.
@@ -596,7 +651,12 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 			choices.push(("something else (say it in other words)".into(), Then::Other));
 			return Ok(Outcome::Ask(new_question(&cx.input.words, "two readings are close:".into(), choices, vec![])));
 		}
-		(if best.form { StageId::Form } else { StageId::Exact }, best.clone())
+		let mut best = best.clone();
+		if let Some(n) = cx.rep.op(&best.op).and_then(|o| implied(o, &best, &free, cx.seen, &vocab)) {
+			best.notes.push(n);
+			best.form = true;
+		}
+		(if best.form { StageId::Form } else { StageId::Exact }, best)
 	};
 	let op = cx.rep.op(&cand.op).expect("candidate from the repertoire");
 	notes.extend(cand.notes.clone());
@@ -858,6 +918,16 @@ mod tests {
 		}
 		assert!(matches!(run("show dns entries abicoca.pt", &s), Outcome::Near { .. }));
 		assert!(matches!(run("dns records", &s), Outcome::Ask(q) if q.text.contains("needs zone")));
+		// "dns" left unsaid: the zone named and the op's own dns_record imply it (open.md #24)
+		match run("update the record abicoca.pt name=www type=A content=192.0.2.1", &s) {
+			Outcome::Propose(p) => {
+				assert_eq!(p.steps[0].name, "update_dns_record");
+				assert!(p.notes.iter().any(|n| n.starts_with("\"dns\" taken as said")), "{:?}", p.notes);
+			}
+			o => panic!("{o:?}"),
+		}
+		// with no value of the op's own kind named, nothing is implied
+		assert!(matches!(run("update the record name=www type=A content=192.0.2.1", &s), Outcome::Near { .. }));
 	}
 
 	#[test]
@@ -956,5 +1026,33 @@ mod tests {
 		assert_eq!(inside("skyisnt.blue", &z).map(String::as_str), Some("blue"));
 		assert_eq!(inside("notskyisnt.blue.x", &z), None);
 		assert_eq!(inside("xabicoca.pt", &z), None);
+	}
+
+	/// The resolution of every phrase in a corpus against a real repertoire, offline (no engine), for
+	/// before/after diffs: `CLFL_REP=<repertoire json> CLFL_CORPUS=<one phrase per line> cargo test
+	/// corpus_resolution -- --ignored --nocapture`. Seen zones: abicoca.pt and skyisnt.blue.
+	#[test]
+	#[ignore]
+	fn corpus_resolution() {
+		let rep: Repertoire = serde_json::from_str(&std::fs::read_to_string(std::env::var("CLFL_REP").unwrap()).unwrap()).unwrap();
+		let lens: crate::lens::Lens = serde_json::from_str(include_str!("../lenses/cloudflare.json")).unwrap();
+		let h = History { path: std::path::PathBuf::from("/nonexistent"), entries: vec![] };
+		let e = AnyEngine::None;
+		let seen = zones();
+		let rt = tokio::runtime::Builder::new_current_thread().build().unwrap();
+		for line in std::fs::read_to_string(std::env::var("CLFL_CORPUS").unwrap()).unwrap().lines().filter(|l| !l.trim().is_empty()) {
+			let words: Vec<String> = line.split_whitespace().filter(|w| !w.starts_with("--")).map(String::from).collect();
+			let input = Input { raw: words.join(" "), words };
+			let cx = Context { input: &input, rep: &rep, history: &h, engine: &e, seen: &seen, chosen: None, renames: BTreeMap::new(), lookups: &lens.lookups, filled: BTreeMap::new(), no_lookup: BTreeSet::new() };
+			let o = rt.block_on(resolve(cx, &Admission::default())).unwrap();
+			let r = match o {
+				Outcome::RunRead(p) => format!("run\t{}", p.steps[0].name),
+				Outcome::Propose(p) => format!("plan\t{}", p.steps.iter().map(|s| s.name.clone()).collect::<Vec<_>>().join(";")),
+				Outcome::Ask(q) => format!("ask\t{}", q.text),
+				Outcome::Near { near, .. } => format!("near\t{}", near.join(" | ")),
+				Outcome::Lookup(p) => format!("lookup\t{} via {}", p.op, p.read),
+			};
+			println!("CORPUS\t{line}\t{r}");
+		}
 	}
 }

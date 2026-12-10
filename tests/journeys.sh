@@ -271,10 +271,10 @@ check lookup-record-by-name "[ $RC = 11 ] && [ \"\$(j 60-record-by-name .args.dn
 drive 61-record-two --pipe -- delete the blog dns record of abicoca.pt
 check lookup-record-two-asks "[ $RC = 10 ] && [ \$(j 61-record-two '[.choices[]|select(.text|test(\"blog.abicoca.pt (A|AAAA) \"))]|length') = 2 ] && [ \$(j 61-record-two '.choices|length') = 3 ] && ! grep -q '\"plan\"' '$EV/61-record-two.txt'" \
 	"exit $RC $(j 61-record-two .kind): $(j 61-record-two .text)"
-# open.md #24 (known gap, expected to fail like tol-key-typo): "record" with a zone name means a DNS
-# record, but "Delete DNS Record" needs the word dns, so nothing covers all its words and the answer is near
+# open.md #24: "record" with a zone name means a DNS record; the named zone and the op's own dns_records
+# segment imply the unsaid "dns", and the record lookup and the plan follow as with the word said
 drive 60b-record-no-dns --pipe -- delete the www record of abicoca.pt
-check lookup-record-without-dns-word "[ $RC = 11 ] && [ \"\$(j 60b-record-no-dns .op)\" = 'DELETE /zones/{zone_id}/dns_records/{dns_record_id}' ]" \
+check lookup-record-without-dns-word "[ $RC = 11 ] && [ \"\$(j 60b-record-no-dns .op)\" = 'DELETE /zones/{zone_id}/dns_records/{dns_record_id}' ] && [ \"\$(j 60b-record-no-dns .args.dns_record_id)\" = \"\$(printf 'abicoca.pt www.abicoca.pt CNAME' | md5sum | cut -c1-32)\" ] && j 60b-record-no-dns '.notes|join(\" \")' | grep -q '\"dns\" taken as said' && [ \"\$(j 60b-record-no-dns .writes)\" = true ]" \
 	"exit $RC $(j 60b-record-no-dns .kind): near $(j 60b-record-no-dns '.near|join(", ")')"
 # no zone named: the read runs in every zone, a few at a time, and the word narrows the rows (H1, H8)
 drive 62-each-mx --pipe -- dns records mx
