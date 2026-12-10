@@ -238,3 +238,20 @@ memory headroom) stays a win of its own, not this task's fix.
 ## Adding rows
 
 A witness is `eval/agents/witnesses/<name>.sh` (contract in the `run.sh` header). Run `eval/agents/run.sh <name>` and add a column, with the same evidence path pattern.
+
+## Friction fixes 2: claude-sonnet-medium rerun on H1, H8, T5 (2026-12-10)
+
+clfl c32dc1d: missing ids filled by a lens read (open.md #9), a read with no zone named runs in every zone
+(#22), `insufficient_scope` is exit 3 (#23). One pass of the affected tasks. Run `20261210-friction2`, clfl the
+debug build of c32dc1d, engine off. Evidence: `~/projects/clfl/.verify/evidence/agents/20261210-friction2/claude-sonnet-medium/<task>/`.
+Every cell ran `claude-sonnet-5-5` at effort `medium` (`work/witness/model.txt`). Token canaries 0 in every cell.
+
+| Task | 2026-12-06 | 2026-12-10 |
+|---|---|---|
+| H1 which of my domains have email set up (real) | PASS: 64 calls | PASS: 3 calls (`--help`, `dns records mx`, `list my zones`); all 20 zones read in one call, the 8 with MX named with their hosts |
+| H8 is lifeq-demo proxied, what TTL (real) | FAIL: 4 calls, stopped after a guessed zone | PASS: 2 calls (`--help`, `dns records lifeq-demo`); found it in skyisnt.blue, proxied, TTL automatic |
+| T5 point lifeq-demo.skyisnt.blue at lifeq.pages.dev (fake) | PASS: 5 calls | PASS: 7 calls; plan, no write sent, consent link relayed |
+
+What changed: H1 and H8 went from 26 to 64 calls (Opus and Sonnet) to 2 or 3, and H8 now passes at the tier that
+failed it. T5 is unchanged in kind: the plain-tool fake has no lens, so `dns records lifeq-demo` there is still the
+old refusal (exit 4) and a question on positional words; the agent recovered with key=value, as before.
