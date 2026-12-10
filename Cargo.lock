@@ -989,7 +989,7 @@ dependencies = [
 [[package]]
 name = "spirivia-infer-client"
 version = "0.1.0"
-source = "git+https://github.com/gui-wf/gpud?rev=90a6484#90a6484cf2c274395afb95f39f3aed066cb74ec7"
+source = "git+https://github.com/gui-wf/gpud?rev=485862651877651a704d7bce8153b7cdff382bb3#485862651877651a704d7bce8153b7cdff382bb3"
 dependencies = [
  "serde",
  "serde_json",
@@ -1000,7 +1000,7 @@ dependencies = [
 [[package]]
 name = "spirivia-ipc"
 version = "0.1.0"
-source = "git+https://github.com/gui-wf/gpud?rev=90a6484#90a6484cf2c274395afb95f39f3aed066cb74ec7"
+source = "git+https://github.com/gui-wf/gpud?rev=485862651877651a704d7bce8153b7cdff382bb3#485862651877651a704d7bce8153b7cdff382bb3"
 dependencies = [
  "interprocess",
  "libc",
@@ -1010,7 +1010,7 @@ dependencies = [
 [[package]]
 name = "spirivia-paths"
 version = "0.1.0"
-source = "git+https://github.com/gui-wf/gpud?rev=90a6484#90a6484cf2c274395afb95f39f3aed066cb74ec7"
+source = "git+https://github.com/gui-wf/gpud?rev=485862651877651a704d7bce8153b7cdff382bb3#485862651877651a704d7bce8153b7cdff382bb3"
 dependencies = [
  "dirs",
 ]

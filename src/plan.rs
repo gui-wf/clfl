@@ -167,6 +167,19 @@ pub fn related_read<'a>(write: &Op, args: &BTreeMap<String, Arg>, rep: &'a Reper
 		.max_by_key(|o| content(o).len())
 }
 
+/// A row's identity value names what the plan's value names: the same, or the plan's short name
+/// under a domain the step also names (`lifeq-demo` in zone `skyisnt.blue` is
+/// `lifeq-demo.skyisnt.blue`, as the server stores it).
+fn same_thing(row: Option<&Value>, planned: &Value, step: &Step) -> bool {
+	let Some(row) = row else { return false };
+	if row == planned {
+		return true;
+	}
+	let (Some(r), Some(p)) = (row.as_str(), planned.as_str()) else { return false };
+	let (r, p) = (r.to_lowercase(), p.trim_end_matches('.').to_lowercase());
+	r == p || step.args.values().filter_map(|a| a.value.as_str()).filter(|z| z.contains('.')).any(|z| r == format!("{p}.{}", z.trim_end_matches('.').to_lowercase()))
+}
+
 /// The undo of a write, from the rows the related read returned. A row matches on the identity
 /// fields the write names (`id` or `name`); the undo puts its old values back.
 pub fn derive_undo(plan: &Plan, write: &Op, read_step_value: &Value, rep: &Repertoire) -> Result<Plan, String> {
@@ -179,7 +192,7 @@ pub fn derive_undo(plan: &Plan, write: &Op, read_step_value: &Value, rep: &Reper
 	}
 	let row = rows
 		.iter()
-		.find(|r| ident.iter().all(|k| r.get(*k) == step.args.get(*k).map(|a| &a.value)))
+		.find(|r| ident.iter().all(|k| step.args.get(*k).is_some_and(|a| same_thing(r.get(*k), &a.value, step))))
 		.ok_or_else(|| format!("nothing with that {} existed before, and the server offers no inverse clfl can name", ident.join(" and ")))?;
 	let mut args = BTreeMap::new();
 	for (k, a) in &step.args {
@@ -189,7 +202,7 @@ pub fn derive_undo(plan: &Plan, write: &Op, read_step_value: &Value, rep: &Reper
 			None => a.clone(),
 		});
 	}
-	if args.iter().all(|(k, a)| step.args.get(k).map(|b| &b.value) == Some(&a.value)) {
+	if args.iter().filter(|(k, _)| !ident.contains(&k.as_str())).all(|(k, a)| step.args.get(k).map(|b| &b.value) == Some(&a.value)) {
 		return Err("the prior state already equals the plan; nothing would change".into());
 	}
 	let mut u = Plan::one(&format!("undo {}", plan.id), write, args, rep, vec![format!("prior state read before {} was proposed", plan.id)]);

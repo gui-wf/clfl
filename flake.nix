@@ -16,9 +16,9 @@
         };
         cargoLock = {
           lockFile = ./Cargo.lock;
-          outputHashes."spirivia-infer-client-0.1.0" = "sha256-ljBW6uiQFudOH+fpkDWnPTHjiySRC3KP3+2jkoyOq2U=";
-          outputHashes."spirivia-ipc-0.1.0" = "sha256-ljBW6uiQFudOH+fpkDWnPTHjiySRC3KP3+2jkoyOq2U=";
-          outputHashes."spirivia-paths-0.1.0" = "sha256-ljBW6uiQFudOH+fpkDWnPTHjiySRC3KP3+2jkoyOq2U=";
+          outputHashes."spirivia-infer-client-0.1.0" = "sha256-dd0Zlp+hQWZuZffyp6f8XwRn2Iidc91B8F41Y/X83Fw=";
+          outputHashes."spirivia-ipc-0.1.0" = "sha256-dd0Zlp+hQWZuZffyp6f8XwRn2Iidc91B8F41Y/X83Fw=";
+          outputHashes."spirivia-paths-0.1.0" = "sha256-dd0Zlp+hQWZuZffyp6f8XwRn2Iidc91B8F41Y/X83Fw=";
         };
         meta = { mainProgram = "clfl"; license = nixpkgs.lib.licenses.mit; };
       };

@@ -109,6 +109,10 @@ drive 21-read --pipe -- dns records skyisnt.blue
 check approval-agent-yes "grep -q 'exit: 3 ' '$EV/21-run.txt' && [ \"\$(j 21-run .kind)\" = consent ] && [ \"\$(j 21-run .approval.by)\" = click ] && [ \$(calls 21-run) = \$(srv 21-run '\"refusal\"') ] && [ \"\$(j 21-read '.value[]|select(.name==\"lifeq-demo.skyisnt.blue\")|.content')\" = canned.skyisnt.blue ]" \
 	"exit $(grep -o 'exit: [0-9]*' "$EV/21-run.txt") kind $(j 21-run .kind)"
 check refusal-consent-pipe "grep -q 'exit: 3 ' '$EV/21-run.txt' && [ \"\$(j 21-run .missingScope)\" = dns.write ] && [ \"\$(j 21-run '.asking|join(\" \")')\" = dns.write ] && [ \"\$(j 21-run .plan)\" = '$PLAN' ] && j 21-run .next | grep -q 'run $PLAN finish='"
+# scope first: the write's scope is known before anything is sent, so the consent comes first and
+# the server never sees the write (no update call, no refusal) until the click
+check scope-before-send "[ \$(srv 21-run '\"update_dns_record\"') = 0 ] && [ \$(srv 21-run '\"refusal\"') = 0 ] && [ \$(j 20-plan '.needs|join(\" \")') = dns.write ]" \
+	"update calls $(srv 21-run '"update_dns_record"'), refusals $(srv 21-run '"refusal"'), needs $(j 20-plan '.needs|join(" ")')"
 RED=$("$H/fake_browser.py" print "$(j 21-run .url)")
 drive 21-into-login --pipe -- login "finish=$RED"
 check approval-not-into-login "[ $RC = 2 ] && [ \"\$(j 21-into-login .code)\" = plan_consent ]"
@@ -126,6 +130,13 @@ check intent-undo-run "[ \"\$(j 23-undo .approval.by)\" = click ] && [ \"\$(j 23
 
 drive 24-purge --expect 'run it\?' --send 'y\n' -- purge cache abicoca.pt
 check refusal-one-click "[ $RC = 0 ] && has 24-purge 'needs: cache_purge.write - one click in the browser' && has 24-purge 'gave back cache_purge.write (revoked at the server)' && has 24-purge '{\"purged\": \"abicoca.pt\"}' && ! grep -q 'NEVER SAW' '$EV/24-purge.txt'"
+
+# a short record name is read under its zone: the undo finds the prior value, and the consent still
+# comes before any write reaches the server
+drive 26-short --pipe -- update dns record zone=skyisnt.blue name=lifeq-demo type=CNAME content=lifeq.pages.dev
+check undo-short-name "[ \"\$(j 26-short .undo.reading)\" = 'update_dns_record {\"content\": \"canned.skyisnt.blue\", \"name\": \"lifeq-demo.skyisnt.blue\", \"type\": \"CNAME\", \"zone\": \"skyisnt.blue\"}' ]" "undo: $(j 26-short .undo.reading) / $(j 26-short .undo_note)"
+drive 26-run --pipe --no-browser -- run "$(j 26-short .id)" yes
+check scope-before-send-short "[ \"\$(j 26-run .kind)\" = consent ] && [ \$(calls 26-run) = 0 ]" "kind $(j 26-run .kind), calls $(calls 26-run)"
 
 # the click is bound to the plan as it was: an edit after the consent began voids it
 drive 25-plan --pipe -- update dns record zone=abicoca.pt name=www.abicoca.pt type=A content=192.0.2.30

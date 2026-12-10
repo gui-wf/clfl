@@ -182,3 +182,7 @@ Deviations from the decision text, each with its reason:
 - `Consent`, `Ensured` and `Holding` are as sketched. `ensure` takes the `Holding`, and `finish` checks the bound plan and digest before it exchanges the code. `Token::Held` is `McpClient::new(server, token, None)`, a client without a store, so it never refreshes from the login.
 
 Still open: question 3 (cost and rate limits of a round trip per write) and question 4 (a pty witness under a standing scope). eval/agents T5 and T6 have not moved to a read-only login yet.
+
+## Scope first (2026-12-10)
+
+A tool's scope was known only from a refusal, so the first write of an op reached the server, was refused for `dns.write`, and only then showed the consent. The server saw a call the owner had not clicked for, against the README's "nothing is sent yet". Now `Repertoire::derive_write_needs` gives every write tool with no stated or learned scope the one its words imply in the server's `scopes_supported` (the `.write`/`.edit` scope whose subject words are all among the tool's words, the most specific, never a tie). The consent then comes before the call. A learned scope the server no longer offers is dropped, and a derived scope the server rejects as unknown at consent reads the scope list again. The refusal stays the backstop for an op no scope names. Journeys `scope-before-send` and `scope-before-send-short` assert zero update calls and zero refusals before the click.

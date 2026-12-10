@@ -10,5 +10,8 @@ First public release.
 - OAuth login with dynamic client registration and PKCE, in the browser or by pasting the address you land on. Scopes are asked for when a read first needs them.
 - Optional local models through gpud (meaning shortlist, ordering of choices, argument filling). Absent, clfl says which stage it skipped.
 - JSON replies with stable codes and a `next` field on a pipe; documented exit codes.
+- A write's scope is known before anything is sent: from the server's own scope list (the write scope whose subject words name the operation) or from the lens, so the consent comes first and the server never sees a write you have not clicked for. A refusal from the server stays the backstop for an operation no scope names, and teaches clfl its scope.
+- A short record name (`name=lifeq-demo`) is read under its zone, so the plan finds the old value and shows its undo.
+- The gpud client crates (spirivia-infer-client, spirivia-ipc, spirivia-paths) are pinned at gpud 4858626, where they are MIT: no AGPL crate is in clfl's dependency graph.
 - `clfl --version`; macOS opens the login with `open`.
 - Static x86_64-linux binary (`nix build .#static`).

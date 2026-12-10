@@ -295,11 +295,14 @@ impl App {
 		let mut rep = repertoire::discover(&mut mcp, self.lens.as_ref(), &self.st, scopes).await.map_err(mcp_err)?;
 		let learned: BTreeMap<String, Scope> = store::read_json(&self.st.cache_file("learned")).unwrap_or_default();
 		for op in rep.ops.iter_mut() {
+			// a refusal the server gave is its own word, while the scope is still one it offers
 			if op.needs.is_none()
-				&& let Some(s) = learned.get(&op.id) {
+				&& let Some(s) = learned.get(&op.id)
+				&& (rep.scopes_supported.is_empty() || rep.scopes_supported.contains(s)) {
 					op.needs = Some(BTreeSet::from([s.clone()]));
 				}
 		}
+		rep.derive_write_needs();
 		if let Some(c) = rep.changed.take() {
 			say(self.json, &format!("repertoire changed ({} -> {}): added {:?} removed {:?} changed {:?}", c.from, c.to, c.added, c.removed, c.changed));
 			self.changed = Some(c);
@@ -694,7 +697,17 @@ impl App {
 			let grant = auth::grant(&self.st)?.ok_or_else(|| ClflError::new(Code::NeedsConsent, "not_logged_in", "not logged in").next("clfl login"))?;
 			let needs = self.needs(&plan, &rep);
 			if !needs.is_subset(&grant.scopes) {
-				return self.click(plan, &rep, needs, None).await;
+				return match self.click(plan.clone(), &rep, needs, None).await {
+					// the scope list a write's scope was derived from is cached; the server has since
+					// renamed it. Read the list again and derive once more.
+					Err(e) if e.kind == "unknown_scope" => {
+						let _ = std::fs::remove_file(self.st.cache_file("meta"));
+						let (_, rep) = self.connect().await?;
+						let needs = self.needs(&plan, &rep);
+						self.click(plan, &rep, needs, None).await
+					}
+					r => r,
+				};
 			}
 		}
 		for _round in 0..3 {

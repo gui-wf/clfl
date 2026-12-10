@@ -85,6 +85,37 @@ impl Repertoire {
 	pub fn write_capable(&self, s: &str) -> bool {
 		self.ops.iter().any(|o| o.effect.writes() && o.needs.as_ref().is_some_and(|n| n.contains(s)))
 	}
+	/// Give every write tool whose scope nobody stated the one the server's own scope list implies,
+	/// so its consent comes before the call and the server never sees a write it would refuse.
+	/// A refusal stays the backstop: a scope this does not find is learned from the server's answer.
+	pub fn derive_write_needs(&mut self) {
+		let supported = self.scopes_supported.clone();
+		for op in self.ops.iter_mut().filter(|o| o.needs.is_none() && o.effect.writes() && matches!(o.via, Invocation::Tool { .. })) {
+			if let Some(s) = write_scope_for(&op.words, &supported) {
+				op.needs = Some(BTreeSet::from([s]));
+			}
+		}
+	}
+}
+
+/// The write scope whose subject words are all among an op's words (`dns.write` for
+/// update_dns_record, `cache_purge.write` for purge_cache), the most specific one, and only when
+/// exactly one is most specific. Structure only: no scope or tool is named here.
+pub fn write_scope_for(op_words: &[String], supported: &BTreeSet<Scope>) -> Option<Scope> {
+	let stem = |w: &str| if w.len() > 3 { w.strip_suffix('s').unwrap_or(w).to_string() } else { w.to_string() };
+	let words: BTreeSet<String> = op_words.iter().map(|w| stem(w)).collect();
+	let fits: Vec<(usize, &Scope)> = supported
+		.iter()
+		.filter_map(|s| {
+			let t = tokens(s);
+			let (verb, subject) = t.split_last()?;
+			(matches!(verb.as_str(), "write" | "edit") && !subject.is_empty() && subject.iter().all(|w| words.contains(&stem(w)))).then_some((subject.len(), s))
+		})
+		.collect();
+	let best = fits.iter().map(|(n, _)| *n).max()?;
+	let mut top = fits.iter().filter(|(n, _)| *n == best);
+	let one = top.next()?.1.clone();
+	top.next().is_none().then_some(one)
 }
 
 /// Split a name or sentence into lowercase word tokens: `list_dns_records`, `listDnsRecords` and
@@ -287,6 +318,16 @@ mod tests {
 		assert_eq!(tokens("listDnsRecords"), ["list", "dns", "records"]);
 		assert_eq!(tokens("List DNS records"), ["list", "dns", "records"]);
 		assert_eq!(tokens("/zones/{zone_id}/dns_records"), ["zones", "zone", "id", "dns", "records"]);
+	}
+	#[test]
+	fn write_scope_from_the_scope_list() {
+		let sup: BTreeSet<Scope> = ["zone.read", "dns.read", "dns.write", "cache_purge.write", "account-api-tokens.write", "dns_records.write"].map(String::from).into();
+		let w = |n: &str| write_scope_for(&tokens(n), &sup);
+		assert_eq!(w("update_dns_record"), Some("dns_records.write".into()), "the most specific subject wins");
+		assert_eq!(w("purge_cache"), Some("cache_purge.write".into()));
+		assert_eq!(w("restart_worker"), None, "no scope fits: the refusal teaches it");
+		let sup: BTreeSet<Scope> = ["dns.write", "dns.edit"].map(String::from).into();
+		assert_eq!(write_scope_for(&tokens("update_dns_record"), &sup), None, "a tie is not a guess");
 	}
 	#[test]
 	fn effects_from_annotations() {
