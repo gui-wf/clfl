@@ -146,8 +146,14 @@ fn ops_from_catalog(l: &Lens, cat: &[Value]) -> Vec<Op> {
 			let summary = e.get("summary").and_then(Value::as_str).unwrap_or_default().to_string();
 			let params: Vec<String> = path.split('/').filter_map(|s| s.strip_prefix('{').and_then(|s| s.strip_suffix('}'))).map(String::from).collect();
 			let mut props = serde_json::Map::new();
+			// the server's own word on each path parameter ("Identifier"): the id rule reads it
+			let described = e.get("params").and_then(Value::as_object);
 			for p in &params {
-				props.insert(p.clone(), json!({"type": "string"}));
+				let mut s = json!({"type": "string"});
+				if let Some(d) = described.and_then(|m| m.get(p)).and_then(Value::as_str).filter(|d| !d.trim().is_empty()) {
+					s["description"] = json!(d);
+				}
+				props.insert(p.clone(), s);
 			}
 			// query and body are closed objects of the operation's declared fields: an open object
 			// lets a constrained decoder write invented keys until max tokens
@@ -184,13 +190,14 @@ fn ops_from_catalog(l: &Lens, cat: &[Value]) -> Vec<Op> {
 		.collect()
 }
 
-/// One catalog entry as an object; `[method, path, summary, query, body]` is the compact form, where
-/// query and body map each declared field name to its JSON type.
+/// One catalog entry as an object; `[method, path, summary, query, body, params]` is the compact
+/// form, where query and body map each declared field name to its JSON type and params maps each
+/// path parameter to the spec's description of it.
 fn entry(e: &Value) -> Option<Value> {
 	match e {
 		Value::Object(_) => Some(e.clone()),
 		Value::Array(a) => Some(json!({"method": a.first()?, "path": a.get(1)?, "summary": a.get(2).cloned().unwrap_or(Value::Null),
-			"query": a.get(3).cloned().unwrap_or(Value::Null), "body": a.get(4).cloned().unwrap_or(Value::Null)})),
+			"query": a.get(3).cloned().unwrap_or(Value::Null), "body": a.get(4).cloned().unwrap_or(Value::Null), "params": a.get(5).cloned().unwrap_or(Value::Null)})),
 		_ => None,
 	}
 }
@@ -211,6 +218,9 @@ async fn fetch_catalog(mcp: &mut McpClient, spec: &lens::CatalogSpec) -> Result<
 #[derive(Serialize, Deserialize)]
 struct CatalogCache {
 	at: u64,
+	/// Digest of the program that read it: a lens whose program changed reads the catalog again.
+	#[serde(default)]
+	program: String,
 	entries: Vec<Value>,
 }
 
@@ -228,13 +238,14 @@ pub async fn discover(mcp: &mut McpClient, lens: Option<&Lens>, cache: &Store, s
 		&& let Some(spec) = &l.catalog
 			&& tools.iter().any(|t| t.get("name").and_then(Value::as_str) == Some(spec.tool.as_str())) {
 				let p = cache.cache_file(&format!("catalog-{}", l.name));
-				let cached: Option<CatalogCache> = store::read_json(&p).filter(|c: &CatalogCache| now() < c.at + spec.ttl);
+				let prog = digest(&json!([spec.program, spec.args]));
+				let cached: Option<CatalogCache> = store::read_json(&p).filter(|c: &CatalogCache| now() < c.at + spec.ttl && c.program == prog);
 				let entries = match cached {
 					Some(c) => c.entries,
 					None => {
 						let entries = fetch_catalog(mcp, spec).await?;
 						if !entries.is_empty() {
-							store::write_json(&p, &CatalogCache { at: now(), entries: entries.clone() })?;
+							store::write_json(&p, &CatalogCache { at: now(), program: prog, entries: entries.clone() })?;
 						}
 						entries
 					}
@@ -300,6 +311,10 @@ mod tests {
 		assert_eq!(ops[0].input["properties"]["query"]["properties"]["name"]["type"], "string");
 		assert_eq!(ops[0].input["properties"]["query"]["additionalProperties"], false);
 		assert!(ops[1].input["properties"].get("body").is_none(), "no declared body fields, no body");
+		let e = entry(&json!(["GET", "/zones/{zone_id}/settings/{setting_id}", "Get setting", {}, {}, {"zone_id": "Identifier", "setting_id": "Setting name"}])).unwrap();
+		let op = &ops_from_catalog(&l, &[e])[0];
+		assert_eq!(op.input["properties"]["zone_id"]["description"], "Identifier");
+		assert_eq!(op.input["properties"]["setting_id"]["description"], "Setting name");
 	}
 	#[test]
 	fn catalog_ops_from_a_lens() {

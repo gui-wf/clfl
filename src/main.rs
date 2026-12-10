@@ -30,7 +30,7 @@ use mcp::{McpClient, mcp_err};
 use plan::{Arg, Plan, PlanState, Provenance};
 use render::{Reply, pyjson, say};
 use repertoire::{Change, Effect, Invocation, Repertoire};
-use resolve::{Context, Input, Seen};
+use resolve::{Context, Input, Pending, Picked, Seen};
 use runner::Observation;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
@@ -67,6 +67,9 @@ and the \"next\" field is the command that moves forward.
 A read shows each row's plain fields and leaves out nested ones and, on a long reply, some
 columns or rows (a note says which); add the word full for every field. A name after the
 operation's own words keeps only the rows holding it: clfl dns records z.pt www.z.pt
+With no zone named, a read runs in every zone and labels each row with its zone:
+clfl dns records mx / clfl dns records lifeq-demo. An id you leave out (a record, the account)
+is found by a read of what your words name; if that finds none or several, clfl asks.
 
 Exit codes: 0 done, 2 usage or no match (see \"near\"), 3 needs consent (login), 4 refused by
 the server, 5 network, 10 question pending, 11 plan proposed and not run.
@@ -138,7 +141,21 @@ fn scopes_line(s: &BTreeSet<Scope>) -> String {
 struct Steer {
 	chosen: Option<String>,
 	renames: BTreeMap<String, String>,
+	/// Values lookup reads found, and keys whose lookup failed.
+	filled: BTreeMap<String, Arg>,
+	no_lookup: BTreeSet<String>,
 }
+
+/// What a lookup read found for the words.
+enum Looked {
+	Fill(Arg, String),
+	Failed(String),
+	Ask(Question),
+	Each(Vec<serde_json::Map<String, Value>>, Vec<String>),
+}
+
+/// Reads of one operation across every row of a lookup run this many at a time.
+const EACH_WIDTH: usize = 4;
 
 enum Consented {
 	Retry,
@@ -309,32 +326,236 @@ impl App {
 		))
 	}
 
-	async fn intent(&mut self, words: Vec<String>, steer: Steer) -> Result<Reply, ClflError> {
+	async fn intent(&mut self, words: Vec<String>, mut steer: Steer) -> Result<Reply, ClflError> {
 		let (mut mcp, rep) = self.connect().await?;
 		let input = Input { raw: words.join(" "), words };
 		let hist = History::open(&self.st);
-		let seen = Seen::load(&self.st);
-		let cx = Context { input: &input, rep: &rep, history: &hist, engine: &self.engine, seen: &seen, chosen: steer.chosen, renames: steer.renames };
-		match resolve::resolve(cx, &Admission::default()).await? {
-			Outcome::RunRead(plan) => {
-				if self.o.dry {
+		let lookups = self.lens.as_ref().map(|l| l.lookups.clone()).unwrap_or_default();
+		let mut looked: Vec<String> = Vec::new();
+		// each round fills one open key by a read, then the words are read again with it
+		for _ in 0..=lookups.len() {
+			let seen = Seen::load(&self.st);
+			let cx = Context {
+				input: &input,
+				rep: &rep,
+				history: &hist,
+				engine: &self.engine,
+				seen: &seen,
+				chosen: steer.chosen.clone(),
+				renames: steer.renames.clone(),
+				lookups: &lookups,
+				filled: steer.filled.clone(),
+				no_lookup: steer.no_lookup.clone(),
+			};
+			match resolve::resolve(cx, &Admission::default()).await? {
+				Outcome::Lookup(p) => match self.look(&p, &input, &mut mcp, &rep).await {
+					Looked::Fill(arg, note) => {
+						looked.push(note);
+						steer.filled.insert(p.key.clone(), arg);
+						steer.chosen = Some(p.op.clone());
+					}
+					Looked::Failed(note) => {
+						looked.push(note);
+						steer.no_lookup.insert(p.key.clone());
+						steer.chosen = Some(p.op.clone());
+					}
+					Looked::Ask(mut q) => {
+						q.notes.splice(0..0, looked);
+						return self.ask(q);
+					}
+					Looked::Each(rows, left) => return self.each(&p, rows, left, looked, mcp, &rep).await,
+				},
+				Outcome::RunRead(mut plan) => {
+					plan.notes.splice(0..0, looked);
+					if self.o.dry {
+						return self.propose(plan, &mut mcp, &rep).await;
+					}
+					let notes = if plan.notes.is_empty() { String::new() } else { format!("  ({})", plan.notes.join("; ")) };
+					say(self.json, &format!("reading: {}{notes}", plan.reading));
+					return self.execute(plan, mcp, rep).await;
+				}
+				Outcome::Propose(mut plan) => {
+					plan.notes.splice(0..0, looked);
 					return self.propose(plan, &mut mcp, &rep).await;
 				}
-				let notes = if plan.notes.is_empty() { String::new() } else { format!("  ({})", plan.notes.join("; ")) };
-				say(self.json, &format!("reading: {}{notes}", plan.reading));
-				self.execute(plan, mcp, rep).await
-			}
-			Outcome::Propose(plan) => self.propose(plan, &mut mcp, &rep).await,
-			Outcome::Ask(q) => self.ask(q),
-			Outcome::Near { said, near, notes } => {
-				let names: Vec<String> = near.iter().filter_map(|n| rep.op(n)).map(|o| o.name.clone()).collect();
-				Ok(Reply::new(
-					Code::Usage,
-					json!({"kind": "near", "said": said, "near": names, "note": notes.join("; "), "notes": notes}),
-					format!("nothing here matches {said:?} by words or spelling; {}.\nnear: {}", notes.join("; "), names.join(", ")),
-				))
+				Outcome::Ask(mut q) => {
+					q.notes.splice(0..0, looked);
+					return self.ask(q);
+				}
+				Outcome::Near { said, near, notes } => {
+					let names: Vec<String> = near.iter().filter_map(|n| rep.op(n)).map(|o| o.name.clone()).collect();
+					return Ok(Reply::new(
+						Code::Usage,
+						json!({"kind": "near", "said": said, "near": names, "note": notes.join("; "), "notes": notes}),
+						format!("nothing here matches {said:?} by words or spelling; {}.\nnear: {}", notes.join("; "), names.join(", ")),
+					));
+				}
 			}
 		}
+		Err(ClflError::usage("the words needed more lookups than the lens has").next("say it with the values as key=value"))
+	}
+
+	/// Run a lens lookup read, through the guard and the runner like any read, and see which of its
+	/// rows the words name. A read that cannot run leaves the key to the question, with the reason.
+	async fn look(&mut self, p: &Pending, input: &Input, mcp: &mut McpClient, rep: &Repertoire) -> Looked {
+		let (Some(read), Some(op)) = (rep.op(&p.read), rep.op(&p.op)) else { return Looked::Failed(format!("the read that finds {} is gone", p.key)) };
+		let l = &p.lookup;
+		let rplan = Plan::one(&format!("find {} for {}", p.key, input.raw), read, p.read_args.clone(), rep, vec![]);
+		let line = plan::step_line(&rplan.steps[0]);
+		let grant = auth::grant(&self.st).ok().flatten().unwrap_or(auth::Grant { scopes: BTreeSet::new(), expires_at: 0 });
+		let esc = self.lens.as_ref().map(|l| l.escalating.clone()).unwrap_or_default();
+		let failed = |why: String| Looked::Failed(format!("could not read {} to find {}: {why}", read.name, p.key));
+		let checked = match guard::check(rplan, rep, &grant, &esc) {
+			Ok(c) => c,
+			Err(pr) => return failed(pr.iter().map(Problem::text).collect::<Vec<_>>().join("; ")),
+		};
+		say(self.json, &format!("reading: {line} to find {}", p.key));
+		let value = match runner::run(checked, mcp, rep, self.lens.as_ref(), &self.st).await {
+			Ok((_, obs)) => match obs.last() {
+				Some(Observation::Ok { value, .. }) => value.clone(),
+				Some(Observation::MissingScope { scope, .. }) => {
+					let _ = self.learn(&read.id, scope);
+					return failed(format!("needs {scope}"));
+				}
+				o => return failed(format!("{o:?}")),
+			},
+			Err(e) => return failed(e.message),
+		};
+		let _ = Seen::load(&self.st).remember(&self.st, read, &value);
+		let rows = resolve::rows(&value);
+		let kind = resolve::kind_of(read).replace('_', " ");
+		let picked = match resolve::pick(l, &rows, &p.words) {
+			// a write never runs once per row: the rows become the choices
+			Picked::Each { rows, words } if op.effect.writes() => Picked::Ask { rows, why: format!("your words name none of them{}", if words.is_empty() { String::new() } else { format!(" ({})", words.join(" ")) }) },
+			x => x,
+		};
+		match picked {
+			Picked::One { row, how } => match row.get(&l.value) {
+				Some(v) => {
+					let note = format!("{}={} from a read of {}: {how}, against the {kind}s the server listed", p.key, show_value(v), read.name);
+					Looked::Fill(Arg { value: v.clone(), from: Provenance::Lookup { read: read.name.clone(), how } }, note)
+				}
+				None => failed(format!("its row has no {}", l.value)),
+			},
+			Picked::Each { rows, words } => Looked::Each(rows, words),
+			Picked::Ask { rows, why } => {
+				const MAX: usize = 10;
+				let mut choices: Vec<(String, Then)> = rows
+					.iter()
+					.take(MAX)
+					.filter_map(|r| {
+						let v = show_value(r.get(&l.value)?);
+						let shown: Vec<String> = l.show.iter().filter_map(|f| r.get(f)).map(show_value).collect();
+						Some((format!("{}={v}  ({})", p.key, shown.join(" ")), Then::Say { op: p.op.clone(), words: vec![format!("{}={v}", p.key)] }))
+					})
+					.collect();
+				choices.push(("something else (say it in other words)".into(), Then::Other));
+				let found = match rows.len() {
+					0 => format!("{} found no {kind}s", read.name),
+					n if n > MAX => format!("{} found {n} {kind}s ({why}); the first {MAX}", read.name),
+					n => format!("{} found {n} {kind}s ({why})", read.name),
+				};
+				let mut notes = p.notes.clone();
+				notes.push(format!("next: clfl {} {}=<value>", input.words.join(" "), p.key));
+				Looked::Ask(Question {
+					id: format!("q{}", store::random_hex(2)),
+					said: input.words.clone(),
+					text: format!("{} needs {}; {found}:", op.name, p.key),
+					choices: choices.into_iter().enumerate().map(|(i, (text, then))| admit::Choice { n: i + 1, text, then }).collect(),
+					notes,
+				})
+			}
+		}
+	}
+
+	/// A read with its key left open, once per row of the lookup (every zone), a few at a time, and
+	/// the rows of all of them in one table, labelled by the row they came from. Reads only.
+	async fn each(&mut self, p: &Pending, rows: Vec<serde_json::Map<String, Value>>, words: Vec<String>, mut notes: Vec<String>, mcp: McpClient, rep: &Repertoire) -> Result<Reply, ClflError> {
+		let op = rep.op(&p.op).ok_or_else(|| ClflError::usage("the operation is gone"))?;
+		let read = rep.op(&p.read).map(|o| o.name.clone()).unwrap_or_default();
+		let l = &p.lookup;
+		let label = l.by.first().cloned().unwrap_or_else(|| l.value.clone());
+		let col = p.key.trim_end_matches("_id").to_string();
+		let kind_one = col.replace('_', " ");
+		let grant = auth::grant(&self.st)?.unwrap_or(auth::Grant { scopes: BTreeSet::new(), expires_at: 0 });
+		let esc = self.lens.as_ref().map(|l| l.escalating.clone()).unwrap_or_default();
+		let mut checked = Vec::new();
+		let mut labels = Vec::new();
+		for r in &rows {
+			let Some(v) = l.each_value.as_ref().and_then(|f| r.get(f)).or_else(|| r.get(&l.value)) else { continue };
+			let mut args = p.args.clone();
+			args.insert(p.key.clone(), Arg { value: v.clone(), from: Provenance::Lookup { read: read.clone(), how: "every one".into() } });
+			let plan = Plan::one(&format!("{} in each {kind_one}", op.name), op, args, rep, vec![]);
+			match guard::check(plan.clone(), rep, &grant, &esc) {
+				Ok(c) => checked.push(c),
+				Err(pr) => {
+					if let Some(Problem::NeedsScope { scopes }) = pr.iter().find(|x| matches!(x, Problem::NeedsScope { .. })) {
+						return match self.consent(scopes.clone(), &plan, &grant).await? {
+							Consented::Stop(r) => Ok(r),
+							Consented::Retry => Err(ClflError::new(Code::Done, "granted", "granted").next("say it again")),
+						};
+					}
+					return Ok(self.refuse_plan(&plan, rep, pr));
+				}
+			}
+			labels.push(r.get(&label).map(show_value).unwrap_or_else(|| show_value(v)));
+		}
+		let n = checked.len();
+		let kind = col.replace('_', " ");
+		say(self.json, &format!("reading: {} in each of {n} {kind}s, {EACH_WIDTH} at a time", op.name));
+		let done = runner::run_each(checked, &mcp, rep, self.lens.as_ref(), EACH_WIDTH).await?;
+		let mut out: Vec<serde_json::Map<String, Value>> = Vec::new();
+		let mut unread: Vec<String> = Vec::new();
+		let mut scope_gap: Option<(String, Plan)> = None;
+		for ((plan, o), name) in done.into_iter().zip(labels.iter()) {
+			match o {
+				Observation::Ok { value, .. } => {
+					for r in resolve::rows(&value) {
+						let mut m = serde_json::Map::new();
+						m.insert(col.clone(), json!(name));
+						m.extend(r);
+						out.push(m);
+					}
+				}
+				Observation::MissingScope { scope, .. } => {
+					self.learn(&plan.steps[0].op, &scope)?;
+					unread.push(format!("{name} (needs {scope})"));
+					scope_gap.get_or_insert((scope, plan));
+				}
+				Observation::Other { raw, .. } | Observation::KnownNames { raw, .. } => unread.push(format!("{name} ({})", raw.chars().take(120).collect::<String>())),
+				o => unread.push(format!("{name} ({o:?})")),
+			}
+		}
+		// nothing read because the login lacks the scope: the way forward is the consent for it
+		if n > 0 && unread.len() == n
+			&& let Some((scope, plan)) = scope_gap {
+				return match self.consent(BTreeSet::from([scope]), &plan, &grant).await? {
+					Consented::Stop(r) => Ok(r),
+					Consented::Retry => Err(ClflError::new(Code::Done, "granted", "granted").next("say it again")),
+				};
+			}
+		let total = out.len();
+		notes.push(format!("no {kind} named, so {} ran in each of the {n} {kind}s {read} listed", op.name));
+		let (out, used, unused) = render::narrow_rows(out, &words);
+		if !used.is_empty() {
+			notes.push(format!("{} of {total} rows: those holding {}", out.len(), used.join(" and ")));
+		}
+		if !unused.is_empty() {
+			notes.push(format!("did not use: {}", unused.join(" ")));
+		}
+		if !unread.is_empty() {
+			notes.push(format!("not read in {} of {n}: {}", unread.len(), unread.join(", ")));
+		}
+		let value = json!({ "result": out });
+		let (shown, left_out) = if self.o.full { (value.clone(), None) } else { render::compact(&value, render::ROWS_BUDGET) };
+		notes.extend(left_out);
+		let args = Value::Object(p.args.iter().map(|(k, a)| (k.clone(), a.value.clone())).collect());
+		let human = format!("{}\n({})", render::table(&shown), notes.join("; "));
+		Ok(Reply::new(
+			Code::Done,
+			json!({"kind": "result", "op": op.name, "args": args, "each": {"key": p.key, "read": read, "count": n, "in": labels, "unread": unread, "narrowed": used}, "notes": notes, "value": shown}),
+			human,
+		))
 	}
 
 	fn ask(&self, q: Question) -> Result<Reply, ClflError> {
@@ -790,9 +1011,10 @@ impl App {
 		let hist = History::open(&self.st);
 		let seen = Seen::default();
 		let off = AnyEngine::None;
-		let cx = Context { input: &input, rep: &rep, history: &hist, engine: &off, seen: &seen, chosen: None, renames: BTreeMap::new() };
+		let cx = Context { input: &input, rep: &rep, history: &hist, engine: &off, seen: &seen, chosen: None, renames: BTreeMap::new(), lookups: &[], filled: BTreeMap::new(), no_lookup: BTreeSet::new() };
 		let op = match resolve::resolve(cx, &Admission::default()).await? {
 			Outcome::RunRead(p) | Outcome::Propose(p) => p.steps[0].op.clone(),
+			Outcome::Lookup(p) => p.op.clone(),
 			Outcome::Ask(q) => match q.choices.iter().find_map(|c| if let Then::Op(o) = &c.then { Some(o.clone()) } else { None }) {
 				Some(o) if q.choices.iter().filter(|c| matches!(c.then, Then::Op(_))).count() == 1 => o,
 				_ => return self.ask(q),
@@ -874,8 +1096,13 @@ fn prov(p: &Provenance) -> String {
 		Provenance::Form { said, score } => format!("form {score:.2} from {said:?}"),
 		Provenance::History { entry } => format!("history #{entry}"),
 		Provenance::Read { step } => format!("read in step {step}"),
+		Provenance::Lookup { read, how } => format!("found by {read}: {how}"),
 		Provenance::Model { model, said, .. } => format!("model {model} from {said:?}"),
 	}
+}
+
+fn show_value(v: &Value) -> String {
+	v.as_str().map(String::from).unwrap_or_else(|| v.to_string())
 }
 
 fn until_text(until: Option<u64>) -> String {

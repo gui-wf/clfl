@@ -19,6 +19,9 @@ pub struct McpClient {
 pub fn mcp_err(e: McpError) -> ClflError {
 	match e {
 		McpError::Unauthorized => ClflError::new(Code::NeedsConsent, "unauthorized", "the server rejected the login").next("clfl login"),
+		McpError::Scope { scopes, text } => ClflError::new(Code::NeedsConsent, "insufficient_scope", format!("the login does not cover this: {text}"))
+			.with("requiredScopes", json!(scopes))
+			.next("clfl whoami shows what the login holds; clfl login <scope> asks the account owner for more"),
 		McpError::Other(e) => e,
 	}
 }
@@ -35,6 +38,9 @@ pub struct ToolOut {
 pub enum McpError {
 	/// 401: the caller refreshes once and retries.
 	Unauthorized,
+	/// 403 `insufficient_scope` (RFC 6750): the login is good, a scope is missing. `scopes` is the
+	/// header's `scope=`, which lists every scope the request needs (held ones too), not only the missing.
+	Scope { scopes: Vec<String>, text: String },
 	Other(ClflError),
 }
 
@@ -55,6 +61,20 @@ pub fn http() -> reqwest::Client {
 		.timeout(std::time::Duration::from_secs(120))
 		.build()
 		.expect("http client")
+}
+
+/// A 403 that says the token lacks a scope (RFC 6750 `insufficient_scope`, in the
+/// `WWW-Authenticate` header or the JSON body): Some(the scopes the header's `scope=` lists).
+/// Cloudflare (2026-12-10, live) lists every scope the call needs there, held ones included, so
+/// which one is missing comes from the refusal text the lens reads.
+pub fn insufficient_scope(www: Option<&str>, body: &str) -> Option<Vec<String>> {
+	let header = www.filter(|h| h.contains("insufficient_scope"));
+	let in_body = serde_json::from_str::<Value>(body).ok().and_then(|v| v.get("error").and_then(Value::as_str).map(|e| e == "insufficient_scope")).unwrap_or(false);
+	if header.is_none() && !in_body {
+		return None;
+	}
+	let re = regex::Regex::new(r#"scope="([^"]+)""#).expect("regex");
+	Some(header.and_then(|h| re.captures(h)).map(|c| c[1].split_whitespace().map(String::from).collect()).unwrap_or_default())
 }
 
 /// Pick the JSON-RPC reply with `id` out of an SSE body.
@@ -88,6 +108,12 @@ pub fn parse_sse(body: &str, id: u64) -> Option<Value> {
 impl McpClient {
 	pub fn new(url: &str, token: Secret, store: Option<crate::store::Store>) -> McpClient {
 		McpClient { http: http(), url: url.into(), token, session: None, next_id: 0, store }
+	}
+
+	/// Another client on the same session and token, for calls side by side; request ids start at
+	/// `n` million so they never meet this client's. It does not refresh: the caller's login is fresh.
+	pub fn fork(&self, n: u64) -> McpClient {
+		McpClient { http: self.http.clone(), url: self.url.clone(), token: self.token.clone(), session: self.session.clone(), next_id: n * 1_000_000, store: None }
 	}
 
 	async fn rpc(&mut self, method: &str, params: Option<Value>, notify: bool) -> Result<Option<Value>, McpError> {
@@ -132,10 +158,15 @@ impl McpClient {
 		if let Some(s) = r.headers().get("Mcp-Session-Id").and_then(|v| v.to_str().ok()) {
 			self.session = Some(s.to_string());
 		}
+		let www = r.headers().get("WWW-Authenticate").and_then(|v| v.to_str().ok()).map(String::from);
 		let sse = r.headers().get("Content-Type").and_then(|v| v.to_str().ok()).is_some_and(|c| c.starts_with("text/event-stream"));
 		let text = r.text().await?;
 		if !status.is_success() {
 			let snippet: String = text.chars().take(300).collect();
+			if status.as_u16() == 403
+				&& let Some(scope) = insufficient_scope(www.as_deref(), &text) {
+					return Err(McpError::Scope { scopes: scope, text: snippet });
+				}
 			return Err(ClflError::new(Code::Network, "http", format!("the server answered HTTP {} to {method}: {snippet}", status.as_u16())).into());
 		}
 		let Some(id) = id else { return Ok(None) };
@@ -173,8 +204,21 @@ impl McpClient {
 	}
 
 	/// The only `tools/call` in clfl. Called by the runner and by lens catalog reads.
+	/// A missing scope comes back as a refusal the lens reads (`missingScope`), like a tool's own.
 	pub async fn call_tool(&mut self, name: &str, args: &Value) -> Result<ToolOut, McpError> {
-		let r = self.rpc("tools/call", Some(json!({"name": name, "arguments": args})), false).await?.unwrap_or(Value::Null);
+		let r = match self.rpc("tools/call", Some(json!({"name": name, "arguments": args})), false).await {
+			// one scope named is the missing one; several are what the call needs, and the lens reads
+			// the missing one from the text ("needs the billing:read scope")
+			Err(McpError::Scope { scopes, text }) => {
+				let structured = match scopes.as_slice() {
+					[one] => Some(json!({"missingScope": one})),
+					[] => None,
+					many => Some(json!({"requiredScopes": many})),
+				};
+				return Ok(ToolOut { is_error: true, text, structured });
+			}
+			r => r?.unwrap_or(Value::Null),
+		};
 		let text = r
 			.get("content")
 			.and_then(Value::as_array)
@@ -192,6 +236,16 @@ mod tests {
 		let body = "event: message\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\"}\n\nevent: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"ok\":true}}\n\n";
 		assert_eq!(parse_sse(body, 3).unwrap()["result"]["ok"], json!(true));
 		assert!(parse_sse(body, 4).is_none());
+	}
+	#[test]
+	fn insufficient_scope_from_header_or_body() {
+		let body = r#"{"error":"insufficient_scope","error_description":"This operation needs the billing:read scope"}"#;
+		assert_eq!(insufficient_scope(None, body), Some(vec![]));
+		assert_eq!(insufficient_scope(Some(r#"Bearer error="insufficient_scope", scope="billing:read""#), "x"), Some(vec!["billing:read".to_string()]));
+		// the live header lists every scope the call needs, held ones too
+		assert_eq!(insufficient_scope(Some(r#"Bearer error="insufficient_scope", scope="user:read billing:read""#), body).map(|v| v.len()), Some(2));
+		assert_eq!(insufficient_scope(None, r#"{"error":"forbidden"}"#), None);
+		assert_eq!(insufficient_scope(Some(r#"Bearer error="invalid_token""#), "nope"), None);
 	}
 	#[test]
 	fn sse_joins_multiline_data() {

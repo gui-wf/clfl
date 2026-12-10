@@ -79,6 +79,8 @@ pub enum Outcome {
 	Propose(Plan),
 	Ask(Question),
 	Near { said: String, near: Vec<OpId>, notes: Vec<String> },
+	/// A parameter the words left open that a lens read can fill: run the read, then say it again.
+	Lookup(crate::resolve::Pending),
 }
 
 #[cfg(test)]

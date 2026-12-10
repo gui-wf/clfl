@@ -43,6 +43,45 @@ pub fn wire(rep: &Repertoire, lens: Option<&Lens>, op_id: &str, args: &Value) ->
 	}
 }
 
+/// Run one-step read plans side by side, at most `width` in flight, each on its own fork of `mcp`.
+/// Returns each plan with what its step observed, in the order given. Plans are not saved: they are
+/// the parts of one read (a read across every zone).
+pub async fn run_each(ps: Vec<Checked>, mcp: &McpClient, rep: &Repertoire, lens: Option<&Lens>, width: usize) -> Result<Vec<(Plan, Observation)>, ClflError> {
+	let mut plans: Vec<Plan> = ps.into_iter().map(Checked::into_plan).collect();
+	let mut calls = Vec::new();
+	for p in &plans {
+		if p.writes() || p.steps.len() != 1 {
+			return Err(ClflError::usage("only one-step reads run side by side"));
+		}
+		calls.push(wire(rep, lens, &p.steps[0].op, &p.steps[0].args_json())?);
+	}
+	let mut outs: Vec<Option<Result<crate::mcp::ToolOut, ClflError>>> = (0..plans.len()).map(|_| None).collect();
+	let mut set = tokio::task::JoinSet::new();
+	let mut next = 0;
+	loop {
+		while set.len() < width.max(1) && next < calls.len() {
+			let (tool, args) = calls[next].clone();
+			let mut c = mcp.fork(next as u64 + 1);
+			let i = next;
+			set.spawn(async move { (i, c.call_tool(&tool, &args).await.map_err(crate::mcp::mcp_err)) });
+			next += 1;
+		}
+		let Some(done) = set.join_next().await else { break };
+		let (i, r) = done.map_err(|e| ClflError::new(Code::Network, "task", format!("a read did not finish: {e}")))?;
+		outs[i] = Some(r);
+	}
+	let mut res = Vec::new();
+	for (i, p) in plans.iter_mut().enumerate() {
+		let o = match outs[i].take().expect("every call ran") {
+			Ok(out) => lens::read_refusal(lens, &out, 0),
+			Err(e) => Observation::Other { step: 0, raw: e.message },
+		};
+		p.state = if o.ok() { PlanState::Done } else { PlanState::Refused { why: o.clone() } };
+		res.push((p.clone(), o));
+	}
+	Ok(res)
+}
+
 /// Run every step in order; stop at the first that is not Ok. The plan's state and log are
 /// updated and saved after each step, so an interrupted run says how far it got.
 pub async fn run(p: Checked, mcp: &mut McpClient, rep: &Repertoire, lens: Option<&Lens>, log: &Store) -> Result<(Plan, Vec<Observation>), ClflError> {

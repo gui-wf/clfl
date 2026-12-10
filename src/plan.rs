@@ -20,6 +20,8 @@ pub enum Provenance {
 	History { entry: u64 },
 	/// Taken from the prior state that step `step` of the proposal read.
 	Read { step: usize },
+	/// Found by a lens lookup read (`read`), in the row the user's words named (`how`).
+	Lookup { read: String, how: String },
 	/// A model wrote it, and `said` is the run of the user's own words it came from: a model value
 	/// that is not in the words never reaches a plan (eval/fill/RESULTS-ground.md).
 	Model {

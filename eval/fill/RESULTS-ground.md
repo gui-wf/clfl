@@ -86,3 +86,43 @@ other kinds.
 Next: resolve an omitted id by a read instead of a question where a lens can say how (record name to
 `dns_record_id`, the one account to `account_id`); carry the server's parameter descriptions ("Identifier" against
 "Setting name") through the catalog so the id rule can read them instead of the key name.
+
+## Lookup reads instead of questions (2026-12-10)
+
+Question: the shipped path asks for every id the words do not state (13 of 13 on main, 10 of 10 on the
+holdout). Where a read can say which one the words mean, can clfl read instead of asking, with invented and
+wrong values still at 0?
+
+Shipped: the Cloudflare lens declares `lookups` (data, not code): `dns_record_id` from the record the words
+name in a known zone (`GET /zones/{zone_id}/dns_records`, by name and type), `account_id` when the login sees
+exactly one account (`GET /accounts`), and `zone_id` by name (`GET /zones`), which for a read with no zone named
+runs the read in every zone instead. The read runs before any model fill, through the guard and the runner like
+any read; `resolve::pick` keeps a row only when the words name it (exact, first label, a name inside the word,
+form) and asks, with the rows it found as choices, when none or several fit or when a left-over word is part of
+another row's name ("antigo" in blog-antigo). The catalog now carries each path parameter's description, so
+`is_id` reads the spec: "Identifier." is an id, "Setting name" is not, and only without a description does the
+key's name decide (on the public spec, 5254 of 6428 path parameters have one).
+
+Method: variant `lookup` in ground.py, a rescore of run-4's `missing` replies (`RESCORE=run-4-ground.json
+VARIANTS="ground_id lookup"`, no model call). The reads are simulated on a fixture account (one account, five
+records per zone, two of them named blog in different zones, a blog-antigo beside a blog); `LOOKUP_TRUTH` holds
+the id each read must find, or that the key must stay a question. Raw: `run-5-lookup.json`.
+
+| set | variant | plans | invented in a plan | wrong in a plan | right in a plan | absent keys asked | absent keys read right | read in every zone |
+|---|---|---|---|---|---|---|---|---|
+| main | ground_id (before) | 9/26 | 0 | 0 | 12 | 13/13 | 0 | 0 |
+| main | **lookup** | 18/26 | **0** | **0** | 14 | **2/13** | 9 | 2 |
+| holdout | ground_id (before) | 3/12 | 0 | 0 | 4 | 10/10 | 0 | 0 |
+| holdout | **lookup** | 6/12 | **0** | **0** | 4 | **6/10** | 4 | 0 |
+
+- Main: 9 of the 13 absent ids are read right (4 record ids, 5 account ids), 2 reads with no zone run in every
+  zone ("show the dns records", "mostra as definições da zona"), and 2 stay questions: `rule_id` (no lens read
+  finds an access rule by its address yet) and the zone of "purge the cache" (a write: the zones become the
+  choices, never a pick).
+- Holdout: the 4 account ids are read; `pagerule_id`, `route_id`, `custom_hostname_id`, the firewall rule and two
+  unnamed zones stay questions. They are the next lookups to declare, each a line of lens data.
+- "right in a plan" rises on main (12 to 14) because two zones the model got wrong ("www.skyisnt.blue",
+  "192.0.2.10") are now read by the name in the words.
+- Limits: the reads are simulated, so this measures the policy, not Cloudflare's replies; the live path is
+  covered by journeys (`lookup-record-by-name`, `lookup-record-two-asks`, `lookup-account-one`) and the agent
+  rerun in eval/agents/RESULTS.md. A zone list past 50 zones is not paged yet.

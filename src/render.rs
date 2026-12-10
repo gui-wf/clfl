@@ -2,7 +2,7 @@
 //! person reads. Never a token: replies are built from plans, grants and server data only.
 
 use crate::error::Code;
-use serde_json::Value;
+use serde_json::{Map, Value};
 use std::io::{IsTerminal, Write};
 
 pub struct Reply {
@@ -144,6 +144,35 @@ pub fn narrow(v: &Value, words: &[String]) -> (Value, Option<String>) {
 	(out, Some(note))
 }
 
+/// Rows narrowed by loose words ("mx", "lifeq-demo"): a word narrows when some row holds it as a
+/// whole field value or as the first label of one (lifeq-demo of lifeq-demo.skyisnt.blue). Words
+/// that hit the same field are alternatives; words that hit different fields all apply. A word no
+/// row holds narrows nothing and comes back unused.
+pub fn narrow_rows(rows: Vec<Map<String, Value>>, words: &[String]) -> (Vec<Map<String, Value>>, Vec<String>, Vec<String>) {
+	let hits = |r: &Map<String, Value>, w: &str| -> Vec<String> {
+		let w = w.to_lowercase();
+		r.iter().filter(|(_, x)| x.as_str().is_some_and(|s| { let s = s.to_lowercase(); s == w || s.starts_with(&format!("{w}.")) })).map(|(k, _)| k.clone()).collect()
+	};
+	let mut groups: Vec<(String, Vec<String>)> = Vec::new();
+	let (mut used, mut unused) = (Vec::new(), Vec::new());
+	for w in words {
+		let mut fields: Vec<String> = rows.iter().flat_map(|r| hits(r, w)).collect();
+		fields.sort();
+		match fields.first() {
+			Some(f) => {
+				match groups.iter_mut().find(|g| &g.0 == f) {
+					Some(g) => g.1.push(w.clone()),
+					None => groups.push((f.clone(), vec![w.clone()])),
+				}
+				used.push(w.clone());
+			}
+			None => unused.push(w.clone()),
+		}
+	}
+	let kept = rows.into_iter().filter(|r| groups.iter().all(|(_, ws)| ws.iter().any(|w| !hits(r, w).is_empty()))).collect();
+	(kept, used, unused)
+}
+
 /// A read result for a person: rows of objects as a table, anything else as indented JSON.
 pub fn table(v: &Value) -> String {
 	let rows = crate::resolve::rows(v);
@@ -209,6 +238,19 @@ pub fn is_yes(a: &str) -> bool {
 #[cfg(test)]
 mod tests {
 	use super::*;
+	#[test]
+	fn loose_words_narrow_rows_by_field() {
+		let rows: Vec<Map<String, Value>> = [("a.pt", "abicoca.pt", "MX"), ("a.pt", "www.abicoca.pt", "CNAME"), ("s.blue", "lifeq-demo.skyisnt.blue", "CNAME"), ("s.blue", "skyisnt.blue", "MX")]
+			.iter()
+			.map(|(z, n, t)| serde_json::json!({"zone": z, "name": n, "type": t}).as_object().unwrap().clone())
+			.collect();
+		let w = |s: &str| s.split_whitespace().map(String::from).collect::<Vec<_>>();
+		let (k, used, unused) = narrow_rows(rows.clone(), &w("mx email"));
+		assert_eq!((k.len(), used, unused), (2, w("mx"), w("email")));
+		assert_eq!(narrow_rows(rows.clone(), &w("lifeq-demo")).0.len(), 1);
+		assert_eq!(narrow_rows(rows.clone(), &w("lifeq-demo mx")).0.len(), 0);
+		assert_eq!(narrow_rows(rows.clone(), &w("mx cname")).0.len(), 4);
+	}
 	use serde_json::json;
 	#[test]
 	fn pyjson_spacing() {

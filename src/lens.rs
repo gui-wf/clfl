@@ -27,6 +27,43 @@ pub struct Lens {
 	/// Facts about the lens and when they were checked; shown by `clfl tools`.
 	#[serde(default)]
 	pub notes: Vec<String>,
+	/// Reads that fill a parameter the words left open (open.md #9): a record id from its name, the
+	/// one account. Data, so the core names no operation.
+	#[serde(default)]
+	pub lookups: Vec<Lookup>,
+}
+
+/// How one parameter is found by a read instead of a question. The read runs only to resolve; a
+/// read that finds none or several asks, with what it found as the choices.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Lookup {
+	/// The parameter it fills (`dns_record_id`).
+	pub key: String,
+	/// The read, by operation name (`GET /zones/{zone_id}/dns_records`). Its own required
+	/// parameters come from the arguments already filled.
+	pub read: String,
+	/// The row field that is the value (`id`).
+	pub value: String,
+	/// Row fields the user's words may name a row by (`name`, `type`).
+	#[serde(default)]
+	pub by: Vec<String>,
+	/// Row fields a question shows for each choice.
+	#[serde(default)]
+	pub show: Vec<String>,
+	/// True: only the words pick a row. False: a read that finds exactly one row fills it with no
+	/// words (the one account a login sees).
+	#[serde(default)]
+	pub named: bool,
+	/// A read operation missing this key, with no row named, runs once per row instead (every zone),
+	/// with `each_value` as the key (the zone id: no name lookup per call) and the row's first `by`
+	/// field as the label on its rows.
+	#[serde(default)]
+	pub each: bool,
+	#[serde(default)]
+	pub each_value: Option<String>,
+	/// Constant query arguments for the read, where the read declares them (`per_page`).
+	#[serde(default)]
+	pub query: serde_json::Map<String, Value>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

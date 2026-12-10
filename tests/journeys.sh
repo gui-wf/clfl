@@ -250,16 +250,43 @@ check lens-undeclared-key-asks "[ $RC = 10 ] && [ \$(calls 54-undeclared) = 0 ]"
 # an id the ask never states is a question, never a value in a plan, with or without an engine
 # (CLFL_JOURNEY_GPU_SOCKET=<gpud socket> runs these with stage 5 live; eval/fill/RESULTS-ground.md)
 [ -n "${CLFL_JOURNEY_GPU_SOCKET:-}" ] && echo "SPIRIVIA_GPU_SOCKET=$CLFL_JOURNEY_GPU_SOCKET" >>"$RUN/env"
+# no word names a record: the lookup read runs (one call), and the question offers what it found
 drive 55-omit-record --pipe -- delete the dns record of abicoca.pt
-check omit-id-record-asks "[ $RC = 10 ] && [ \"\$(j 55-omit-record .kind)\" = question ] && j 55-omit-record .text | grep -q 'needs.*dns_record_id' && [ \$(calls 55-omit-record) = 0 ] && ! grep -q '\"plan\"' '$EV/55-omit-record.txt'" \
+check omit-id-record-asks "[ $RC = 10 ] && [ \"\$(j 55-omit-record .kind)\" = question ] && j 55-omit-record .text | grep -q 'needs.*dns_record_id' && [ \$(calls 55-omit-record) = 1 ] && [ \$(j 55-omit-record '[.choices[]|select(.text|startswith(\"dns_record_id=\"))]|length') -ge 5 ] && ! grep -q '\"plan\"' '$EV/55-omit-record.txt'" \
 	"exit $RC $(j 55-omit-record .kind): $(j 55-omit-record .text)"
+# open.md #9: the account id the login sees exactly one of is read, not asked (was omit-id-account-asks)
 drive 56-omit-account --pipe -- get lists
-check omit-id-account-asks "[ $RC = 10 ] && j 56-omit-account .text | grep -q 'needs account_id' && [ \$(calls 56-omit-account) = 0 ]" "exit $RC $(j 56-omit-account .kind): $(j 56-omit-account .text)"
+check lookup-account-one "[ $RC = 0 ] && [ \"\$(j 56-omit-account .op)\" = 'GET /accounts/{account_id}/rules/lists' ] && [ \"\$(j 56-omit-account .args.account_id)\" = 0f1e2d3c4b5a69788796a5b4c3d2e1f0 ] && j 56-omit-account '.notes|join(\" \")' | grep -q 'from a read of GET /accounts: the only one' && [ \$(calls 56-omit-account) = 2 ]" \
+	"exit $RC $(j 56-omit-account .kind): $(j 56-omit-account .text) $(j 56-omit-account .message)"
 # the question offers the zones seen before; choosing one is the user's act and the value is typed
 drive 57-omit-zone --pipe -- purge cached content
 n=$(j 57-omit-zone '[.choices[]|select(.text|startswith("zone_id=abicoca.pt"))][0].n')
 drive 58-answer --pipe -- answer "$(j 57-omit-zone .id)" "$n"
 check omit-id-choice-is-typed "[ \"\$(j 58-answer .args.zone_id)\" = abicoca.pt ] && [ \$(calls 58-answer) = 0 ]" "n=$n exit $RC $(j 58-answer .kind): $(j 58-answer .text)"
+# open.md #9: a record id from its name, by a read; the write is still a plan, nothing deleted
+drive 60-record-by-name --pipe -- delete the www dns record of abicoca.pt
+check lookup-record-by-name "[ $RC = 11 ] && [ \"\$(j 60-record-by-name .args.dns_record_id)\" = \"\$(printf 'abicoca.pt www.abicoca.pt CNAME' | md5sum | cut -c1-32)\" ] && [ \"\$(j 60-record-by-name .args.zone_id)\" = abicoca.pt ] && j 60-record-by-name '.notes|join(\" \")' | grep -q 'dns_record_id=.* from a read of GET /zones/{zone_id}/dns_records' && [ \"\$(j 60-record-by-name .writes)\" = true ]" \
+	"exit $RC $(j 60-record-by-name .kind): $(j 60-record-by-name .text) $(j 60-record-by-name .message)"
+# two records named blog: never one picked for the person; both offered
+drive 61-record-two --pipe -- delete the blog dns record of abicoca.pt
+check lookup-record-two-asks "[ $RC = 10 ] && [ \$(j 61-record-two '[.choices[]|select(.text|test(\"blog.abicoca.pt (A|AAAA) \"))]|length') = 2 ] && [ \$(j 61-record-two '.choices|length') = 3 ] && ! grep -q '\"plan\"' '$EV/61-record-two.txt'" \
+	"exit $RC $(j 61-record-two .kind): $(j 61-record-two .text)"
+# open.md #24 (known gap, expected to fail like tol-key-typo): "record" with a zone name means a DNS
+# record, but "Delete DNS Record" needs the word dns, so nothing covers all its words and the answer is near
+drive 60b-record-no-dns --pipe -- delete the www record of abicoca.pt
+check lookup-record-without-dns-word "[ $RC = 11 ] && [ \"\$(j 60b-record-no-dns .op)\" = 'DELETE /zones/{zone_id}/dns_records/{dns_record_id}' ]" \
+	"exit $RC $(j 60b-record-no-dns .kind): near $(j 60b-record-no-dns '.near|join(", ")')"
+# no zone named: the read runs in every zone, a few at a time, and the word narrows the rows (H1, H8)
+drive 62-each-mx --pipe -- dns records mx
+check each-zone-type "[ $RC = 0 ] && [ \"\$(j 62-each-mx .each.count)\" = 2 ] && [ \"\$(j 62-each-mx '[.value.result[]|\"\\(.zone) \\(.type) \\(.content)\"]|join(\",\")')\" = 'abicoca.pt MX mx.mail.example' ] && [ \$(calls 62-each-mx) = 3 ]" \
+	"exit $RC $(j 62-each-mx .kind): $(j 62-each-mx .message) $(j 62-each-mx '.value')"
+drive 63-each-name --pipe -- is lifeq-demo proxied dns records
+check each-zone-name "[ $RC = 0 ] && [ \"\$(j 63-each-name '[.value.result[]|\"\\(.zone) \\(.name)\"]|join(\",\")')\" = 'skyisnt.blue lifeq-demo.skyisnt.blue' ]" \
+	"exit $RC $(j 63-each-name .kind): $(j 63-each-name .message) $(j 63-each-name .text) $(j 63-each-name '.value')"
+# a 403 insufficient_scope is a consent with the scope named (exit 3), not a network error (exit 5)
+drive 64-scope --pipe -- GET /user/billing/history
+check refusal-insufficient-scope "[ $RC = 3 ] && [ \"\$(j 64-scope .missingScope)\" = billing:read ] && j 64-scope .next | grep -q 'clfl login finish='" \
+	"exit $RC $(j 64-scope .code): $(j 64-scope .message)"
 finish
 
 echo "journeys: $PASS passed, $FAIL failed"

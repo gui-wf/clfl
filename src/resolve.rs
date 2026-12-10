@@ -7,6 +7,7 @@ use crate::engine::{AnyEngine, Engine, EngineGap};
 use crate::error::ClflError;
 use crate::guard;
 use crate::history::{self, History};
+use crate::lens::Lookup;
 use crate::plan::{Arg, Plan, Provenance};
 use crate::repertoire::{Effect, Invocation, Op, OpId, Repertoire, tokens};
 use crate::store::{self, Store};
@@ -145,6 +146,109 @@ pub struct Context<'a> {
 	pub chosen: Option<OpId>,
 	/// Keys the user already said how to read (`znoe` is `zone`).
 	pub renames: BTreeMap<String, String>,
+	/// The lens's reads that fill a parameter the words left open.
+	pub lookups: &'a [Lookup],
+	/// Values a lookup read already found, by key.
+	pub filled: BTreeMap<String, Arg>,
+	/// Keys whose lookup read failed: they fall back to the model and the question.
+	pub no_lookup: BTreeSet<String>,
+}
+
+/// A parameter a read can fill: the outcome that asks the caller to run that read
+/// (`Outcome::Lookup`). The caller picks the row with `pick` and says the words again.
+#[derive(Debug, Clone)]
+pub struct Pending {
+	pub op: OpId,
+	/// The arguments the words already filled.
+	pub args: BTreeMap<String, Arg>,
+	pub key: String,
+	pub lookup: Lookup,
+	pub read: OpId,
+	pub read_args: BTreeMap<String, Arg>,
+	/// The user's words that may name the row: the words left over, and a word read as a name
+	/// inside it ("api.skyisnt.blue" named the zone and also names the record).
+	pub words: Vec<String>,
+	pub notes: Vec<String>,
+}
+
+/// What a lookup read's rows say about the user's words.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Picked {
+	/// One row, and how the words (or its being the only one) chose it.
+	One { row: Map<String, Value>, how: String },
+	/// Several rows fit, or none: the question offers these.
+	Ask { rows: Vec<Map<String, Value>>, why: String },
+	/// No word names a row and the lookup runs a read once per row: these, and the words left.
+	Each { rows: Vec<Map<String, Value>>, words: Vec<String> },
+}
+
+/// How well word `w` names the value `v` of a row: exact 4, first label 3 (`blog` names
+/// blog.abicoca.pt), a name inside the word 2 (`api.skyisnt.blue` is inside skyisnt.blue), form 1
+/// (`skyisnt.blu`), else 0. The score is the form evidence for class 1.
+fn names(w: &str, v: &str) -> (u8, f64) {
+	let (w, v) = (w.to_lowercase(), v.to_lowercase());
+	if w == v {
+		(4, 1.0)
+	} else if v.starts_with(&format!("{w}.")) {
+		(3, 1.0)
+	} else if w.ends_with(&format!(".{v}")) {
+		(2, 1.0)
+	} else if let Some(s) = form_score(&w, &v) {
+		(1, s)
+	} else {
+		(0, 0.0)
+	}
+}
+
+/// Which rows the words name. A word that names some row narrows to the rows it names best; the
+/// words together keep the rows every naming word names. A word that names no row but is a part of
+/// some row's name ("antigo" in blog-antigo) makes it a question: the words may mean that row.
+pub fn pick(l: &Lookup, rows: &[Map<String, Value>], words: &[String]) -> Picked {
+	let vals = |r: &Map<String, Value>| -> Vec<String> { l.by.iter().filter_map(|f| r.get(f).and_then(Value::as_str).map(String::from)).collect() };
+	let mut keep: Vec<usize> = (0..rows.len()).collect();
+	let mut said: Vec<String> = Vec::new();
+	let mut left: Vec<String> = Vec::new();
+	let mut part_of: Vec<String> = Vec::new();
+	for w in words {
+		let score: Vec<(u8, f64)> = rows.iter().map(|r| vals(r).iter().map(|v| names(w, v)).max_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1))).unwrap_or((0, 0.0))).collect();
+		let best = score.iter().copied().max_by(|a, b| a.0.cmp(&b.0).then(a.1.total_cmp(&b.1))).unwrap_or((0, 0.0));
+		if best.0 == 0 {
+			let wl = w.to_lowercase();
+			if rows.iter().any(|r| vals(r).iter().any(|v| value_tokens(v).contains(&wl))) {
+				part_of.push(w.clone());
+			} else {
+				left.push(w.clone());
+			}
+			continue;
+		}
+		keep.retain(|&i| score[i] == best);
+		said.push(match best.0 {
+			4 => format!("\"{w}\""),
+			3 => format!("\"{w}\" (its first label)"),
+			2 => format!("\"{w}\" (a name inside it)"),
+			_ => format!("\"{w}\" (form {:.2})", best.1),
+		});
+	}
+	let all = || rows.to_vec();
+	if !part_of.is_empty() {
+		let mut r: Vec<Map<String, Value>> = rows.iter().enumerate().filter(|(i, r)| keep.contains(i) || vals(r).iter().any(|v| part_of.iter().any(|w| value_tokens(v).contains(&w.to_lowercase())))).map(|(_, r)| r.clone()).collect();
+		r.dedup();
+		return Picked::Ask { rows: r, why: format!("{} is part of a name, so more than one fits", part_of.join(" ")) };
+	}
+	if said.is_empty() {
+		if !l.named && rows.len() == 1 {
+			return Picked::One { row: rows[0].clone(), how: "the only one".into() };
+		}
+		if l.each {
+			return Picked::Each { rows: all(), words: left };
+		}
+		return Picked::Ask { rows: all(), why: if rows.is_empty() { "the read found none".into() } else { "your words name none of them".into() } };
+	}
+	match keep.len() {
+		1 => Picked::One { row: rows[keep[0]].clone(), how: format!("named by {}", said.join(" and ")) },
+		0 => Picked::Ask { rows: all(), why: format!("no one row fits {}", said.join(" and ")) },
+		n => Picked::Ask { rows: keep.iter().map(|&i| rows[i].clone()).collect(), why: format!("{n} fit {}", said.join(" and ")) },
+	}
 }
 
 type Split = (Vec<(usize, String)>, Vec<(String, String)>);
@@ -346,11 +450,20 @@ pub fn grounded(values: &BTreeMap<String, Value>, left: &[String]) -> BTreeMap<S
 		.collect()
 }
 
-/// A key named `id` or `*_id` holds an identifier: the user's words "blog" or "198.51.100.4" name a
+/// Whether a parameter holds an identifier. The server's own description decides when it gives one
+/// ("Identifier", "The zone ID": yes; "Setting name": no); without one, the key's name (`id`, `*_id`).
+pub fn is_id(key: &str, schema: Option<&Value>) -> bool {
+	match schema.and_then(|s| s.get("description")).and_then(Value::as_str).filter(|d| !d.trim().is_empty()) {
+		Some(d) => value_tokens(d).iter().any(|w| matches!(w.as_str(), "identifier" | "id" | "uuid")),
+		None => key == "id" || key.ends_with("_id"),
+	}
+}
+
+/// A key that holds an identifier (`is_id`): the user's words "blog" or "198.51.100.4" name a
 /// thing, not its id, so a model may put there only an id-shaped token (6 or more letters, digits, - or
 /// _, with a digit), words joined by _, or a value seen for the key's kind (a zone name the lens looks up). Other keys pass.
-fn admits_id(key: &str, v: &Value, seen: &Seen) -> bool {
-	if key != "id" && !key.ends_with("_id") {
+fn admits_id(key: &str, schema: Option<&Value>, v: &Value, seen: &Seen) -> bool {
+	if !is_id(key, schema) {
 		return true;
 	}
 	let Some(s) = v.as_str() else { return false };
@@ -534,6 +647,14 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 		let (val, from) = read_value(&key, v, cx.seen, &mut notes);
 		args.insert(key.clone(), Arg { value: coerce(&val, props.get(&key)), from });
 	}
+	for (k, a) in &cx.filled {
+		if props.contains_key(k) {
+			args.insert(k.clone(), a.clone());
+		}
+	}
+	// a key a lens read can fill is not taken by a loose word: the read checks the word against
+	// what exists, and a word that names nothing there stays a word (open.md #9)
+	let lookup = |k: &str| cx.lookups.iter().find(|l| l.key == k && !cx.no_lookup.contains(k) && cx.rep.ops.iter().any(|o| o.name == l.read));
 	let mut left: Vec<String> = free
 		.iter()
 		.filter(|(i, _)| !cand.used.contains(i))
@@ -565,7 +686,7 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 			}
 		}
 	}
-	let missing_str: Vec<&String> = required.iter().filter(|p| !args.contains_key(*p) && props.get(*p).and_then(|s| s.get("type")).and_then(Value::as_str).unwrap_or("string") == "string").collect();
+	let missing_str: Vec<&String> = required.iter().filter(|p| !args.contains_key(*p) && lookup(p).is_none() && props.get(*p).and_then(|s| s.get("type")).and_then(Value::as_str).unwrap_or("string") == "string").collect();
 	// one string left to fill takes the one word left, or, among several, the one word shaped
 	// like a value; the others are reported as not used (open.md #20)
 	if missing_str.len() == 1 {
@@ -575,6 +696,31 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 			args.insert(missing_str[0].clone(), Arg { value: Value::String(w), from: Provenance::Typed });
 		}
 	}
+	// a read fills an open key before any model guesses it: the first open key whose read has all it needs
+	for p in required.iter().filter(|p| !args.contains_key(*p)) {
+		let Some(l) = lookup(p) else { continue };
+		let read = cx.rep.ops.iter().find(|o| o.name == l.read).expect("lookup checks the read exists");
+		let rprops = read.input.get("properties").and_then(Value::as_object).cloned().unwrap_or_default();
+		if !guard::required(&read.input).iter().all(|r| args.get(r).is_some_and(|a| a.value.is_string())) {
+			continue;
+		}
+		let mut read_args: BTreeMap<String, Arg> = args.iter().filter(|(k, _)| guard::required(&read.input).contains(k)).map(|(k, a)| (k.clone(), a.clone())).collect();
+		let declared = rprops.get("query").and_then(|q| q.get("properties")).and_then(Value::as_object);
+		let query: Map<String, Value> = l.query.iter().filter(|(k, _)| declared.is_some_and(|d| d.contains_key(*k))).map(|(k, v)| (k.clone(), v.clone())).collect();
+		if !query.is_empty() {
+			read_args.insert("query".into(), Arg { value: Value::Object(query), from: Provenance::Typed });
+		}
+		let mut words = left.clone();
+		for a in args.values() {
+			if let Provenance::Form { said, .. } = &a.from
+				&& a.value.as_str() != Some(said.as_str()) && !words.contains(said) {
+					words.push(said.clone());
+				}
+		}
+		return Ok(Outcome::Lookup(Pending { op: op.id.clone(), args: args.clone(), key: p.clone(), lookup: l.clone(), read: read.id.clone(), read_args, words, notes }));
+	}
+	// a word a lookup read named its row with was used
+	left.retain(|w| !args.values().any(|a| matches!(&a.from, Provenance::Lookup { how, .. } if how.contains(&format!("\"{w}\"")))));
 	if !left.is_empty() {
 		notes.push(format!("did not use: {}", left.join(" ")));
 	}
@@ -589,7 +735,7 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 			Ok((v, model)) => {
 				let filled: BTreeMap<String, Value> = missing.iter().filter_map(|m| v.get(m).filter(|x| !x.is_null()).map(|x| (m.clone(), x.clone()))).collect();
 				// a value that cannot be an id does not claim the words another key needs
-				let ids: BTreeMap<String, Value> = filled.iter().filter(|(m, x)| admits_id(m, x, cx.seen)).map(|(m, x)| (m.clone(), x.clone())).collect();
+				let ids: BTreeMap<String, Value> = filled.iter().filter(|(m, x)| admits_id(m, props.get(*m), x, cx.seen)).map(|(m, x)| (m.clone(), x.clone())).collect();
 				let from = grounded(&ids, &left);
 				for (m, x) in filled {
 					if let Some(words) = from.get(&m) {
@@ -683,7 +829,7 @@ mod tests {
 		let r = rep();
 		let h = History { path: std::path::PathBuf::from("/nonexistent"), entries: vec![] };
 		let e = AnyEngine::None;
-		let cx = Context { input: &input, rep: &r, history: &h, engine: &e, seen, chosen: None, renames: BTreeMap::new() };
+		let cx = Context { input: &input, rep: &r, history: &h, engine: &e, seen, chosen: None, renames: BTreeMap::new(), lookups: &[], filled: BTreeMap::new(), no_lookup: BTreeSet::new() };
 		tokio::runtime::Builder::new_current_thread().build().unwrap().block_on(resolve(cx, &Admission::default())).unwrap()
 	}
 
@@ -735,14 +881,20 @@ mod tests {
 	#[test]
 	fn an_id_from_words_must_look_like_one_or_be_known() {
 		let s = zones();
-		assert!(!admits_id("dns_record_id", &json!("blog"), &s));
-		assert!(!admits_id("rule_id", &json!("198.51.100.4"), &s));
-		assert!(!admits_id("zone_id", &json!("mostra as definições da zona"), &s));
-		assert!(admits_id("dns_record_id", &json!("372e67954025e0ba6aaa6d586b9e0b59"), &s));
-		assert!(admits_id("zone_id", &json!("abicoca.pt"), &s));
-		assert!(admits_id("script_name", &json!("api-gw"), &s));
-		assert!(admits_id("setting_id", &json!("always_use_https"), &s));
-		assert!(!admits_id("setting_id", &json!("always use https"), &s));
+		assert!(!admits_id("dns_record_id", None, &json!("blog"), &s));
+		assert!(!admits_id("rule_id", None, &json!("198.51.100.4"), &s));
+		assert!(!admits_id("zone_id", None, &json!("mostra as definições da zona"), &s));
+		assert!(admits_id("dns_record_id", None, &json!("372e67954025e0ba6aaa6d586b9e0b59"), &s));
+		assert!(admits_id("zone_id", None, &json!("abicoca.pt"), &s));
+		assert!(admits_id("script_name", None, &json!("api-gw"), &s));
+		assert!(admits_id("setting_id", None, &json!("always_use_https"), &s));
+		assert!(!admits_id("setting_id", None, &json!("always use https"), &s));
+		// the spec's description decides over the key's name
+		let named = json!({"type": "string", "description": "Setting name"});
+		assert!(admits_id("setting_id", Some(&named), &json!("always use https"), &s));
+		let ident = json!({"type": "string", "description": "Identifier."});
+		assert!(!admits_id("identifier", Some(&ident), &json!("blog"), &s));
+		assert!(is_id("zone_identifier", Some(&json!({"description": "The zone ID"}))));
 	}
 
 	#[test]
@@ -752,6 +904,51 @@ mod tests {
 			o => panic!("{o:?}"),
 		}
 	}
+	fn lk(named: bool, each: bool) -> Lookup {
+		Lookup { key: "dns_record_id".into(), read: "r".into(), value: "id".into(), by: vec!["name".into(), "type".into()], show: vec![], named, each, each_value: None, query: Map::new() }
+	}
+	fn recs() -> Vec<Map<String, Value>> {
+		[("1", "blog.abicoca.pt", "A"), ("2", "blog.abicoca.pt", "AAAA"), ("3", "blog-antigo.abicoca.pt", "CNAME"), ("4", "www.abicoca.pt", "CNAME"), ("5", "abicoca.pt", "MX")]
+			.iter()
+			.map(|(i, n, t)| json!({"id": i, "name": n, "type": t}).as_object().unwrap().clone())
+			.collect()
+	}
+	fn w(s: &str) -> Vec<String> {
+		s.split_whitespace().map(String::from).collect()
+	}
+
+	#[test]
+	fn a_lookup_fills_only_what_the_words_name() {
+		let one = |p: Picked| match p {
+			Picked::One { row, .. } => row["id"].as_str().unwrap().to_string(),
+			o => panic!("{o:?}"),
+		};
+		assert_eq!(one(pick(&lk(true, false), &recs(), &w("www"))), "4");
+		assert_eq!(one(pick(&lk(true, false), &recs(), &w("blog AAAA"))), "2");
+		assert_eq!(one(pick(&lk(true, false), &recs(), &w("www.abicoca.pt"))), "4");
+		// words in another language that name nothing are left alone
+		assert_eq!(one(pick(&lk(true, false), &recs(), &w("apaga o registo CNAME www"))), "4");
+		// two records named blog: a question with both
+		assert!(matches!(pick(&lk(true, false), &recs(), &w("blog")), Picked::Ask { rows, .. } if rows.len() == 2));
+		// "antigo" is part of blog-antigo: never the live blog by default
+		match pick(&lk(true, false), &recs(), &w("blog antigo")) {
+			Picked::Ask { rows, .. } => assert!(rows.iter().any(|r| r["id"] == "3")),
+			o => panic!("{o:?}"),
+		}
+		// nothing named: a question with every row, never the only one for a named lookup
+		assert!(matches!(pick(&lk(true, false), &recs()[..1], &[]), Picked::Ask { .. }));
+		assert_eq!(one(pick(&lk(false, false), &recs()[..1], &[])), "1");
+		assert!(matches!(pick(&lk(false, false), &recs()[..2], &[]), Picked::Ask { rows, .. } if rows.len() == 2));
+		assert!(matches!(pick(&lk(false, false), &[], &[]), Picked::Ask { rows, .. } if rows.is_empty()));
+		// each: no row named runs the read once per row, the words stay for the rows
+		assert!(matches!(pick(&lk(true, true), &recs(), &w("lifeq-demo")), Picked::Each { rows, words } if rows.len() == 5 && words == ["lifeq-demo"]));
+		let zones: Vec<Map<String, Value>> = ["skyisnt.blue", "abicoca.pt"].iter().map(|n| json!({"name": n}).as_object().unwrap().clone()).collect();
+		let z = Lookup { by: vec!["name".into()], ..lk(true, true) };
+		assert!(matches!(pick(&z, &zones, &w("skyisnt.blu")), Picked::One { row, how } if row["name"] == "skyisnt.blue" && how.contains("form")));
+		assert!(matches!(pick(&z, &zones, &w("lifeq-demo.skyisnt.blue")), Picked::One { row, .. } if row["name"] == "skyisnt.blue"));
+		assert!(matches!(pick(&z, &zones, &w("abicoca")), Picked::One { row, .. } if row["name"] == "abicoca.pt"));
+	}
+
 	#[test]
 	fn a_name_inside_a_zone_reads_as_the_zone() {
 		let z: Vec<String> = ["skyisnt.blue", "blue", "abicoca.pt"].iter().map(|s| s.to_string()).collect();

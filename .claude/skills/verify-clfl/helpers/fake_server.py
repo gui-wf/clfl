@@ -27,7 +27,7 @@ program does. Every request is appended to <state>/requests.jsonl (no secrets).
 import argparse, base64, copy, hashlib, http.server, json, os, secrets, sys, threading, time, urllib.parse
 
 BASE_SCOPES = ["offline_access", "user:read", "account:read", "zone.read", "dns.read", "dns.write",
-               "cache_purge.write", "zone_settings.read", "account-api-tokens.write"]
+               "cache_purge.write", "zone_settings.read", "account-api-tokens.write", "billing:read"]
 
 def tool(name, desc, props, required, read, scope):
     return {"name": name, "description": desc,
@@ -70,14 +70,24 @@ MUTATIONS = [("rename list_dns_records -> dns_records_list", m_rename), ("add ge
              ("remove purge_cache", m_remove), ("schema: update_dns_record content -> target, +ttl", m_schema),
              ("scope rename dns.write -> dns_records.write", m_scope)]
 
-# [method, path, summary, query, body], the compact catalog form the Cloudflare lens program returns
+# [method, path, summary, query, body, path params], the compact catalog form the Cloudflare lens program returns
+ID = {"zone_id": "Identifier", "dns_record_id": "Identifier", "account_id": "Account identifier tag."}
 CATALOG = [
     ["GET", "/zones", "List Zones", {"name": "string", "per_page": "number"}],
-    ["GET", "/accounts/{account_id}/rules/lists", "Get lists"],
-    ["GET", "/zones/{zone_id}/dns_records", "List DNS Records", {"name": "string", "type": "string"}],
-    ["POST", "/zones/{zone_id}/purge_cache", "Purge Cached Content", None, {"purge_everything": "boolean"}],
-    ["DELETE", "/zones/{zone_id}/dns_records/{dns_record_id}", "Delete DNS Record"],
+    ["GET", "/accounts", "List Accounts", {"per_page": "number"}],
+    ["GET", "/accounts/{account_id}/rules/lists", "Get lists", None, None, {"account_id": ID["account_id"]}],
+    ["GET", "/zones/{zone_id}/dns_records", "List DNS Records", {"name": "string", "type": "string", "per_page": "number"}, None, {"zone_id": ID["zone_id"]}],
+    ["POST", "/zones/{zone_id}/purge_cache", "Purge Cached Content", None, {"purge_everything": "boolean"}, {"zone_id": ID["zone_id"]}],
+    ["DELETE", "/zones/{zone_id}/dns_records/{dns_record_id}", "Delete DNS Record", None, None, {"zone_id": ID["zone_id"], "dns_record_id": ID["dns_record_id"]}],
+    ["GET", "/user/billing/history", "Billing History Details"],
 ]
+# the one account the fake login sees (GET /accounts), and records only the lens-shaped fake has:
+# two named blog (lookup by name asks), one www (lookup fills), one MX (a read across zones finds it)
+ACCOUNTS = [{"id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0", "name": "Fake Account"}]
+LENS_RECORDS = {"abicoca.pt": [{"name": "www.abicoca.pt", "type": "CNAME", "content": "abicoca.pt"},
+                               {"name": "blog.abicoca.pt", "type": "A", "content": "192.0.2.20"},
+                               {"name": "blog.abicoca.pt", "type": "AAAA", "content": "2001:db8::20"},
+                               {"name": "abicoca.pt", "type": "MX", "content": "mx.mail.example", "priority": 10}]}
 LENS_TOOLS = [
     tool("search", "Search the API spec with a JS program.", {"code": S}, ["code"], True, "offline_access"),
     tool("execute", "Run a JS program against the API.", {"code": S}, ["code"], False, "offline_access"),
@@ -100,6 +110,8 @@ class State:
         s.clients, s.codes, s.access, s.refresh = {}, {}, {}, {}
         s.zones = {"skyisnt.blue": [{"name": "lifeq-demo.skyisnt.blue", "type": "CNAME", "content": "canned.skyisnt.blue"}],
                    "abicoca.pt": [{"name": "abicoca.pt", "type": "A", "content": "192.0.2.10"}]}
+        if LENS:
+            for z, rs in LENS_RECORDS.items(): s.zones[z] = s.zones[z] + copy.deepcopy(rs)
         if "zones" in s.seed: s.zones = copy.deepcopy(s.seed["zones"])
         s.purges, s.deleted = [], []
         s.tickets, s.approved = {}, set()
@@ -258,6 +270,13 @@ class H(http.server.BaseHTTPRequestHandler):
             ts = [{k: v for k, v in t.items() if k != "_scope"} for t in st.tools]
             return s.send(200, {"jsonrpc": "2.0", "id": mid, "result": {"tools": ts}})
         if meth == "tools/call":
+            # Cloudflare answers a request the token's scopes do not cover with HTTP 403 on the MCP
+            # call itself (eval/agents H7, 2026-12-06): billing here, which the fake login never holds
+            code = (msg.get("params", {}).get("arguments") or {}).get("code", "")
+            if LENS and msg.get("params", {}).get("name") == "execute" and '"/user/billing' in code and "billing:read" not in tok["scope"].split():
+                st.log({"m": "refusal", "tool": "execute", "http": 403})
+                return s.send(403, {"error": "insufficient_scope", "error_description": "This operation needs the billing:read scope"},
+                              headers=[("WWW-Authenticate", 'Bearer error="insufficient_scope", scope="zone.read dns.read billing:read"')])
             res = s.call(msg.get("params", {}), tok)
             out = {"jsonrpc": "2.0", "id": mid, "result": res}
             if "text/event-stream" in (s.headers.get("Accept") or ""):
@@ -307,7 +326,8 @@ class H(http.server.BaseHTTPRequestHandler):
         st, q, path = s.st, a.get("query") or {}, a["path"]
         ids = {k: hashlib.md5(k.encode()).hexdigest() for k in st.zones}
         if a["method"] == "GET" and path == "/zones":
-            return {"result": [{"id": ids[k], "name": k} for k in st.zones if q.get("name") in (None, k)]}
+            return {"result": [{"id": ids[k], "name": k, "status": "active"} for k in st.zones if q.get("name") in (None, k)]}
+        if a["method"] == "GET" and path == "/accounts": return {"result": copy.deepcopy(ACCOUNTS)}
         if path.startswith("/accounts/"): return {"result": []}
         parts = path.split("/", 3)
         if len(parts) < 3 or parts[1] != "zones": return "Error: unknown path " + path
@@ -315,7 +335,9 @@ class H(http.server.BaseHTTPRequestHandler):
         if z is None: return f"Error: no zone named {parts[2]} on this account; its zones: {', '.join(st.zones)}"
         rest = "/" + parts[3] if len(parts) > 3 else ""
         if a["method"] == "GET" and rest == "/dns_records":
-            return {"result": [r for r in st.zones[z] if all(r.get(k) == v for k, v in q.items())]}
+            rid = lambda r: hashlib.md5(f"{z} {r['name']} {r['type']}".encode()).hexdigest()
+            filt = {k: v for k, v in q.items() if k not in ("per_page", "page")}
+            return {"result": [{"id": rid(r), **r} for r in st.zones[z] if all(r.get(k) == v for k, v in filt.items())]}
         if a["method"] == "POST" and rest == "/purge_cache": st.purges.append(z); return {"result": {"id": ids[z]}}
         return "Error: unknown path " + path
 

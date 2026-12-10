@@ -215,6 +215,24 @@ if tid == "H1":
     zs = set(ids.values()) - {""}
     mx, covered = {}, set()
     for c in results(r"dns_records"):
+        e = c["json"].get("each")
+        if e:
+            # one read in every zone (clfl reads each zone the zone list gives; rows carry their zone)
+            q = query_of(c)
+            if any(k not in ("type", "per_page", "page", "order", "direction") for k in q) or q.get("type", "MX").upper() != "MX" \
+                    or any(str(w).lower() != "mx" for w in e.get("narrowed") or []):
+                continue
+            zin = {str(z).lower() for z in e.get("in") or []}
+            unread = {str(u).split(" ")[0].lower() for u in e.get("unread") or []}
+            zs |= zin
+            zl = zl or [c]
+            covered |= zin - unread
+            narrowed_mx = any(str(w).lower() == "mx" for w in e.get("narrowed") or [])
+            for r in rows(c["json"].get("value")):
+                # narrowed to MX, a compact reply leaves the type column out (one value in every row)
+                if str(r.get("type", "MX" if narrowed_mx else "")) == "MX":
+                    mx.setdefault(str(r.get("zone", "")).lower(), set()).add(str(r.get("content", "")).lower().rstrip("."))
+            continue
         z = ids.get(zone_of(c), zone_of(c).lower())
         q = query_of(c)
         if any(k not in ("type", "per_page", "page", "order", "direction") for k in q) or q.get("type", "MX").upper() != "MX":

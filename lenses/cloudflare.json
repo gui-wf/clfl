@@ -7,14 +7,19 @@
     "2026-12-03 [V]: search caps one reply at about 6000 tokens and appends \"--- TRUNCATED ---\"; the whole spec (3820 operations) came back as the first 112. search takes truncate: false; the catalog is one call returning [method, path, summary, query params, top-level body fields] per operation (about 450 kB, 0.8 s), cached for a day. x-api-token-group is not read: no scope rule uses it yet.",
     "2026-12-03 [V]: the API takes a zone id, not a name, in /zones/{zone_id}; the invoke program looks a name up with GET /zones?name= first (one extra read).",
     "2026-12-02 [U]: the catalog program and the invoke template below have not been run against the live server by clfl; the refusal sentence is from the 1 Dec probe (open question 3).",
-    "[U]: no rule yet maps x-api-token-group to a scope (open question 1), so needs stay unknown until a refusal names the scope."
+    "[U]: no rule yet maps x-api-token-group to a scope (open question 1), so needs stay unknown until a refusal names the scope.",
+    "2026-12-10: the catalog carries each path parameter's description (sixth field), so whether a parameter holds an identifier comes from the spec (\"Identifier\") and not only from its name.",
+    "2026-12-06 [V]: a call the login's scopes do not cover is answered HTTP 403 with {\"error\":\"insufficient_scope\",\"error_description\":\"This operation needs the billing:read scope\"} (eval/agents H7), and WWW-Authenticate scope= lists every scope the call needs, held ones too (2026-12-10); clfl takes the missing one from the description, exit 3.",
+    "2026-12-10 [V]: GET /zones/{zone_id}/dns_records accepts per_page=5000 (the dns_record_id lookup); a read in each of 20 zones, 4 at a time, took 7.3 s."
   ],
   "catalog": {
     "tool": "search",
     "arg": "code",
     "ttl": 86400,
-    "args": { "truncate": false },
-    "program": "async () => { const out = []; for (const [path, item] of Object.entries(spec.paths)) { for (const [m, op] of Object.entries(item)) { if (![\"get\", \"post\", \"put\", \"patch\", \"delete\", \"head\"].includes(m)) continue; const ty = (x) => (x && typeof x.type === \"string\" ? x.type : \"string\"); const q = {}; for (const pr of [...(item.parameters || []), ...((op && op.parameters) || [])]) { if (pr && pr.in === \"query\" && pr.name) q[pr.name] = ty(pr.schema); } const js = op && op.requestBody && op.requestBody.content && op.requestBody.content[\"application/json\"]; const bs = js && js.schema; const b = {}; const walk = (x, d) => { if (!x || d > 4) return; for (const [k, v] of Object.entries(x.properties || {})) if (!(k in b)) b[k] = ty(v); for (const y of [...(x.allOf || []), ...(x.oneOf || []), ...(x.anyOf || [])]) walk(y, d + 1); }; walk(bs, 0); out.push([m.toUpperCase(), path, (op && op.summary) || \"\", q, b]); } } return out; }"
+    "args": {
+      "truncate": false
+    },
+    "program": "async () => { const out = []; for (const [path, item] of Object.entries(spec.paths)) { for (const [m, op] of Object.entries(item)) { if (![\"get\", \"post\", \"put\", \"patch\", \"delete\", \"head\"].includes(m)) continue; const ty = (x) => (x && typeof x.type === \"string\" ? x.type : \"string\"); const q = {}; const pp = {}; const dr = (x) => { let n = 0; while (x && x.$ref && n < 10) { x = String(x.$ref).replace(/^#\\//, \"\").split(\"/\").reduce((o, k) => o && o[k], spec); n++; } return x; }; for (const r0 of [...(item.parameters || []), ...((op && op.parameters) || [])]) { const pr = dr(r0); if (pr && pr.in === \"query\" && pr.name) q[pr.name] = ty(pr.schema); if (pr && pr.in === \"path\" && pr.name) { const d = pr.description || (dr(pr.schema) && dr(pr.schema).description) || \"\"; if (d) pp[pr.name] = String(d).slice(0, 24); } } const js = op && op.requestBody && op.requestBody.content && op.requestBody.content[\"application/json\"]; const bs = js && js.schema; const b = {}; const walk = (x, d) => { if (!x || d > 4) return; for (const [k, v] of Object.entries(x.properties || {})) if (!(k in b)) b[k] = ty(v); for (const y of [...(x.allOf || []), ...(x.oneOf || []), ...(x.anyOf || [])]) walk(y, d + 1); }; walk(bs, 0); out.push([m.toUpperCase(), path, (op && op.summary) || \"\", q, b, pp]); } } return out; }"
   },
   "invoke": {
     "id": "cloudflare-request",
@@ -22,12 +27,83 @@
     "arg": "code",
     "text": "async () => { const a = __ARGS__; let path = a.path; const z = path.match(/^\\/zones\\/([^\\/]+)(\\/.*)?$/); if (z && !/^[0-9a-f]{32}$/.test(z[1])) { const r = await cloudflare.request({ method: \"GET\", path: \"/zones\", query: { name: z[1] } }); const id = r && r.result && r.result[0] && r.result[0].id; if (!id) { const all = await cloudflare.request({ method: \"GET\", path: \"/zones\", query: { per_page: 50 } }); throw new Error(\"no zone named \" + z[1] + \" on this account; its zones: \" + ((all && all.result) || []).map((x) => x.name).join(\", \")); } path = \"/zones/\" + id + (z[2] || \"\"); } return await cloudflare.request({ method: a.method, path: path, query: a.query, body: a.body }); }"
   },
-  "scope_map": { "rule": "none" },
-  "escalating": ["account-api-tokens.write"],
+  "scope_map": {
+    "rule": "none"
+  },
+  "escalating": [
+    "account-api-tokens.write"
+  ],
   "refusals": [
-    { "contains": "No OAuth scope covers", "observe": "no_oauth_scope" },
-    { "field": "missingScope", "observe": "missing_scope" },
-    { "regex": "missingScope[\"']?\\s*[:=]\\s*[\"']?([\\w.:\\-]+)", "observe": "missing_scope" },
-    { "regex": "no zone named \\S+ on this account; its zones: ([\\w.\\-]+(?:, [\\w.\\-]+)*)", "observe": "known_names", "kind": "zone" }
+    {
+      "contains": "No OAuth scope covers",
+      "observe": "no_oauth_scope"
+    },
+    {
+      "field": "missingScope",
+      "observe": "missing_scope"
+    },
+    {
+      "regex": "missingScope[\"']?\\s*[:=]\\s*[\"']?([\\w.:\\-]+)",
+      "observe": "missing_scope"
+    },
+    {
+      "regex": "no zone named \\S+ on this account; its zones: ([\\w.\\-]+(?:, [\\w.\\-]+)*)",
+      "observe": "known_names",
+      "kind": "zone"
+    },
+    {
+      "regex": "needs the ([\\w.:\\-]+) scope",
+      "observe": "missing_scope"
+    }
+  ],
+  "lookups": [
+    {
+      "key": "zone_id",
+      "read": "GET /zones",
+      "value": "name",
+      "by": [
+        "name"
+      ],
+      "show": [
+        "name",
+        "status"
+      ],
+      "named": true,
+      "each": true,
+      "each_value": "id",
+      "query": {
+        "per_page": 50
+      }
+    },
+    {
+      "key": "dns_record_id",
+      "read": "GET /zones/{zone_id}/dns_records",
+      "value": "id",
+      "by": [
+        "name",
+        "type"
+      ],
+      "show": [
+        "name",
+        "type",
+        "content"
+      ],
+      "named": true,
+      "query": {
+        "per_page": 5000
+      }
+    },
+    {
+      "key": "account_id",
+      "read": "GET /accounts",
+      "value": "id",
+      "by": [
+        "name"
+      ],
+      "show": [
+        "name"
+      ],
+      "named": false
+    }
   ]
 }
