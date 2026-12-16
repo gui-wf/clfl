@@ -567,6 +567,16 @@ fn implied(op: &Op, c: &Candidate, free: &[(usize, String)], seen: &Seen, vocab:
 	Some(format!("\"{gone}\" taken as said: {named}, and {seg} is what the op reads or changes there"))
 }
 
+/// How a lens op's path fits the words its summary left over: (segment words those words name,
+/// segment words nobody said). A tool op's name is already its words, so it fits evenly.
+fn path_fit(op: &Op, c: &Candidate, free: &[(usize, String)]) -> (usize, usize) {
+	let Invocation::Lens { path, .. } = &op.via else { return (0, 0) };
+	let segs: BTreeSet<String> = path.split('/').filter(|s| !s.is_empty() && !s.starts_with('{')).flat_map(|s| tokens(s)).map(|w| norm(&w)).collect();
+	let all: BTreeSet<String> = free.iter().flat_map(|(_, w)| tokens(w)).map(|w| norm(&w)).collect();
+	let left: BTreeSet<String> = free.iter().filter(|(i, _)| !c.used.contains(i)).flat_map(|(_, w)| tokens(w)).map(|w| norm(&w)).filter(|w| !STOP.contains(&w.as_str())).collect();
+	(segs.intersection(&left).count(), segs.difference(&all).count())
+}
+
 pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, ClflError> {
 	let said = cx.input.raw.clone();
 	let (free, kv) = split(&cx.input.words);
@@ -601,7 +611,12 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 		if full.is_empty() {
 			full = all.iter().filter(|c| cx.rep.op(&c.op).and_then(|o| implied(o, c, &free, cx.seen, &vocab)).is_some()).collect();
 		}
-		full.sort_by(|a, b| b.covered.cmp(&a.covered).then(gap(a).cmp(&gap(b))).then(a.of.cmp(&b.of)));
+		// among readings the summary words tie, the path breaks it: more of the words left over
+		// name its segments, fewer of its segments go unsaid ("account token" is /accounts/{}/tokens,
+		// not /accounts/{}/ai-search/tokens)
+		let fit = |c: &Candidate| cx.rep.op(&c.op).map(|o| path_fit(o, c, &free)).unwrap_or((0, usize::MAX));
+		let rank = |c: &Candidate| (gap(c), std::cmp::Reverse(fit(c).0), fit(c).1);
+		full.sort_by(|a, b| b.covered.cmp(&a.covered).then(rank(a).cmp(&rank(b))).then(a.of.cmp(&b.of)));
 		if full.is_empty() {
 			// stage 3 and 4: meaning builds a shortlist, the decision model would re-rank it.
 			// Neither admits anything here, so the answer is near, with the reason shown.
@@ -645,7 +660,7 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 			return Ok(Outcome::Near { said, near, notes });
 		}
 		let best = full[0];
-		let ties: Vec<&&Candidate> = full.iter().filter(|c| c.covered == best.covered && c.of == best.of && gap(c) == gap(best)).collect();
+		let ties: Vec<&&Candidate> = full.iter().filter(|c| c.covered == best.covered && c.of == best.of && rank(c) == rank(best)).collect();
 		if ties.len() > 1 {
 			let mut choices: Vec<(String, Then)> = ties.iter().filter_map(|c| cx.rep.op(&c.op)).map(|o| (format!("{}  ({})", o.name, o.summary), Then::Op(o.id.clone()))).collect();
 			choices.push(("something else (say it in other words)".into(), Then::Other));

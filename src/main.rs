@@ -335,6 +335,8 @@ impl App {
 
 	async fn intent(&mut self, words: Vec<String>, mut steer: Steer) -> Result<Reply, ClflError> {
 		let (mut mcp, rep) = self.connect().await?;
+		// a quoted sentence arrives as one argv word; the stages read words, so split it
+		let words: Vec<String> = words.iter().flat_map(|w| w.split_whitespace().map(String::from)).collect();
 		let input = Input { raw: words.join(" "), words };
 		let hist = History::open(&self.st);
 		let lookups = self.lens.as_ref().map(|l| l.lookups.clone()).unwrap_or_default();
