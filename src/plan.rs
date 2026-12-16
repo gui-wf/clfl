@@ -22,6 +22,9 @@ pub enum Provenance {
 	Read { step: usize },
 	/// Found by a lens lookup read (`read`), in the row the user's words named (`how`).
 	Lookup { read: String, how: String },
+	/// Built by the lens shape of the op from the user's words (`said`); the rows it picks by them
+	/// are added at run time and noted.
+	Shape { said: String },
 	/// A model wrote it, and `said` is the run of the user's own words it came from: a model value
 	/// that is not in the words never reaches a plan (eval/fill/RESULTS-ground.md).
 	Model {
@@ -95,6 +98,24 @@ pub struct Plan {
 	pub notes: Vec<String>,
 	#[serde(default)]
 	pub log: Vec<LogEntry>,
+	/// The user's words the reading did not take; a lens shape may build a body from them.
+	#[serde(default, skip_serializing_if = "Vec::is_empty")]
+	pub unused: Vec<String>,
+	/// A part of the body still to be picked from a read by these words, at run time, because the
+	/// read needs the same scope as the write (a lens shape's `pick`). Bound by the digest.
+	#[serde(default, skip_serializing_if = "Option::is_none")]
+	pub fill: Option<Fill>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Fill {
+	/// The words the rows are picked by.
+	pub words: Vec<String>,
+	/// JSON pointer into the step's arguments where the picked rows go (`/body/policies/0/permission_groups`).
+	pub at: String,
+	/// Scopes the read turned out to need when it was tried on the login: they join the click.
+	#[serde(default, skip_serializing_if = "std::collections::BTreeSet::is_empty")]
+	pub needs: std::collections::BTreeSet<String>,
 }
 
 pub fn new_id() -> PlanId {
@@ -120,6 +141,8 @@ impl Plan {
 			repertoire: rep.fingerprint.clone(),
 			notes,
 			log: Vec::new(),
+			unused: Vec::new(),
+			fill: None,
 		}
 	}
 	pub fn writes(&self) -> bool {
@@ -129,7 +152,12 @@ impl Plan {
 	pub fn digest(&self) -> String {
 		use sha2::{Digest, Sha256};
 		let v: Vec<(String, Value)> = self.steps.iter().map(|s| (s.op.clone(), s.args_json())).collect();
-		store::hex(&Sha256::digest(serde_json::to_vec(&v).expect("json")))
+		// a pick still to come is part of what the click is for; a plan without one digests as before
+		let bytes = match &self.fill {
+			None => serde_json::to_vec(&v),
+			Some(f) => serde_json::to_vec(&(v, f)),
+		};
+		store::hex(&Sha256::digest(bytes.expect("json")))
 	}
 	pub fn by_model(&self) -> bool {
 		self.steps.iter().any(|s| s.args.values().any(|a| a.from.by_model()))

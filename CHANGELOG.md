@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Ask for an API token in words (`clfl create a Cloudflare API token with Account, Cloudflare Pages, Edit permission`) and clfl builds it: the body from a lens shape, a default name from what you said, the permission groups picked by your words ("Edit" is the API's "Write"), and one click that grants `account-api-tokens.write` for that plan only, given back when it ends (decision 0004, amended). The token's value is shown once, on its own line. The standing login still never takes an escalating scope unless you name it at `clfl login`.
+- Messages that showed Rust internals (`Some(NoOauthScope { step: 0 })`, plan states in `clfl show`, the repertoire-changed line) now say what the server said in words.
+
 ## 0.1.0 - 2026-12-10
 
 First public release.

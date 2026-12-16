@@ -192,7 +192,7 @@ Facts this rests on [V]: DCR, PKCE S256, the `resource` parameter, ~400 scopes, 
 - **Need comes from the plan.** The Guard maps each step's permission group to scopes through the lens [U: mapping, see open.md]. A refusal's `missingScope` field [V] overrides the map.
 - **Consent is incremental.** clfl asks for `granted ∪ needed`. The old session is replaced only after the token exchange succeeds. A cancelled consent keeps the old session.
 - **Narrowing and logout revoke.** Because an old refresh token survives until the new one is used, clfl calls the revocation endpoint for the old refresh token right after it stores the new one, and for both tokens at logout.
-- **Escalating scopes are never derived.** A lens-marked escalating scope enters a plan only when the user names it in words, and the consent line says what it allows: "this lets clfl create API tokens with any permission you have".
+- **Escalating scopes are never derived into the login.** A lens-marked escalating scope is asked for only in the click of a plan whose op the user's words chose (decision 0004, amended 2026-12-16), held for that plan and revoked after it, or by name at `clfl login`. The click line says what it allows: "lets this plan create API tokens (up to every permission you hold)".
 - **Login modes:** browser with a loopback listener, paste (full redirect URL or bare code) racing the listener, and the agent two-step (`consent` with a pending id, then `login finish=<url>`).
 - **Refresh** runs under a file lock with a re-read, so two processes refresh once.
 - **"No OAuth scope covers this endpoint"** [V] is a dead end for OAuth. clfl says so and does not offer minting ([0004](decisions/0004-no-minting-in-core.md)).
@@ -208,7 +208,7 @@ Facts this rests on [V]: DCR, PKCE S256, the `resource` parameter, ~400 scopes, 
 | JS injection into `execute` | Lens programs are constant text. Arguments enter only as one `serde_json` literal (with U+2028 and U+2029 escaped). A property test parses every rendered program with a real JS parser. |
 | Model output becoming code | Models fill plan fields only. No model output is ever spliced into a program or a path without the Guard. |
 | Prompt injection through tool output | Server output is data to the planner. It can change what clfl proposes, never what it runs: writes still need an act. |
-| Mint escalation [V] | `account-api-tokens.write` lets `execute` mint, use and delete a broader API token inside the sandbox. The lens marks it escalating. It is never derived, never suggested in a hint, and named plainly at consent. |
+| Mint escalation [V] | `account-api-tokens.write` lets `execute` mint, use and delete a broader API token inside the sandbox. The lens marks it escalating. It never enters the login by derivation and is never suggested in a hint. A plan whose op needs it (the user asked for a token) asks for it in that plan's own click, named plainly, and gives it back when the plan ends. |
 | An agent issues a destructive call | Writes return a plan and exit 11. `run <plan> yes` is a separate act the agent's operator can gate. |
 
 ## 8. Inference boundary and the engine

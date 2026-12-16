@@ -80,7 +80,39 @@ CATALOG = [
     ["POST", "/zones/{zone_id}/purge_cache", "Purge Cached Content", None, {"purge_everything": "boolean"}, {"zone_id": ID["zone_id"]}],
     ["DELETE", "/zones/{zone_id}/dns_records/{dns_record_id}", "Delete DNS Record", None, None, {"zone_id": ID["zone_id"], "dns_record_id": ID["dns_record_id"]}],
     ["GET", "/user/billing/history", "Billing History Details"],
+    ["GET", "/accounts/{account_id}/tokens", "List Tokens", {"per_page": "number"}, None, {"account_id": ID["account_id"]}],
+    ["POST", "/accounts/{account_id}/tokens", "Create Token", None, {"name": "string", "policies": "array", "condition": "object", "expires_on": "string", "not_before": "string"}, {"account_id": ID["account_id"]}],
+    ["GET", "/accounts/{account_id}/tokens/permission_groups", "List Permission Groups", {"name": "string", "scope": "string"}, None, {"account_id": ID["account_id"]}],
 ]
+# permission groups as GET /accounts/{id}/tokens/permission_groups returns them (a sample; Cloudflare's API
+# says Write where the dashboard says Edit). Like the live server (2026-12-16), every /tokens path needs
+# account-api-tokens.write, the list included.
+# Like the live list (97 of a few hundred came back on 2026-12-16 when execute cut it), Pages Write sits
+# after hundreds of others, so a reply cut at about 6000 tokens never reaches it.
+_ACC = "com.cloudflare.api.account"
+PERMISSION_GROUPS = ([{"id": "686d18d5ac6c441c867cbf6771e58a0a", "name": "Account API Tokens Write", "scopes": [_ACC], "is_selectable": True},
+                      {"id": "1e13c5124ca64b72b1969a67e8829049", "name": "Account Settings Write", "scopes": [_ACC], "is_selectable": True},
+                      {"id": "a9f1c3d0b2e44f5e8d7c6b5a49382716", "name": "Account Custom Pages Write", "scopes": [_ACC], "is_selectable": True},
+                      {"id": "b8e2d4c1a3f55e6f9e8d7c6b5a493827", "name": "Access: Custom Pages Write", "scopes": [_ACC], "is_selectable": True}]
+                     + [{"id": hashlib.md5(f"g{i}".encode()).hexdigest(), "name": f"Sample Service {i} {'Read' if i % 2 else 'Write'}", "scopes": [_ACC], "is_selectable": True} for i in range(300)]
+                     + [{"id": "8d28297797f24fb8a0c332fe0866ec89", "name": "Pages Write", "scopes": [_ACC], "is_selectable": True},
+                        {"id": "e247aedd66bd41cc9193af0213416666", "name": "Pages Read", "scopes": [_ACC], "is_selectable": True},
+                        {"id": "e086da7e2179491d91ee5f35b3ca210a", "name": "Workers Scripts Write", "scopes": [_ACC], "is_selectable": True},
+                        {"id": "4755a26eedb94da69e1066d98aa820be", "name": "DNS Write", "scopes": [_ACC + ".zone"], "is_selectable": True}])
+
+def cut(v, budget=24000):
+    """execute's cap as cloudflare/mcp src/truncate.ts makes it: a long array keeps the first items
+    that fit about 6000 tokens, then one string marker; the JSON stays valid."""
+    if isinstance(v, dict): return {k: cut(x, budget) for k, x in v.items()}
+    if isinstance(v, list) and len(json.dumps(v)) > budget:
+        out, n = [], 2
+        for x in v:
+            n += len(json.dumps(x)) + 2
+            if n > budget: break
+            out.append(x)
+        return out + [f"--- TRUNCATED --- {len(v) - len(out)} more items"]
+    return v
+
 # the one account the fake login sees (GET /accounts), and records only the lens-shaped fake has:
 # two named blog (lookup by name asks), one www (lookup fills), one MX (a read across zones finds it)
 ACCOUNTS = [{"id": "0f1e2d3c4b5a69788796a5b4c3d2e1f0", "name": "Fake Account"}]
@@ -89,8 +121,10 @@ LENS_RECORDS = {"abicoca.pt": [{"name": "www.abicoca.pt", "type": "CNAME", "cont
                                {"name": "blog.abicoca.pt", "type": "AAAA", "content": "2001:db8::20"},
                                {"name": "abicoca.pt", "type": "MX", "content": "mx.mail.example", "priority": 10}]}
 LENS_TOOLS = [
-    tool("search", "Search the API spec with a JS program.", {"code": S}, ["code"], True, "offline_access"),
-    tool("execute", "Run a JS program against the API.", {"code": S}, ["code"], False, "offline_access"),
+    # no scope of their own: what a call may do is checked per API path, as Cloudflare does; a plan
+    # grant (no offline_access) runs them too
+    tool("search", "Search the API spec with a JS program.", {"code": S}, ["code"], True, None),
+    tool("execute", "Run a JS program against the API.", {"code": S, "truncate": {"type": "boolean"}}, ["code"], False, None),
 ]
 
 def repertoire(gen):
@@ -113,7 +147,7 @@ class State:
         if LENS:
             for z, rs in LENS_RECORDS.items(): s.zones[z] = s.zones[z] + copy.deepcopy(rs)
         if "zones" in s.seed: s.zones = copy.deepcopy(s.seed["zones"])
-        s.purges, s.deleted = [], []
+        s.purges, s.deleted, s.tokens = [], [], []
         s.tickets, s.approved = {}, set()
         s.set_gen(gen)
     def set_gen(s, g):
@@ -124,7 +158,7 @@ class State:
         rec["t"] = round(time.time(), 3)
         with s.lock, open(os.path.join(s.dir, "requests.jsonl"), "a") as f: f.write(json.dumps(rec) + "\n")
     def dump(s):
-        json.dump({"generation": s.gen, "mutations": s.applied, "zones": s.zones, "purges": s.purges, "deleted": s.deleted,
+        json.dump({"generation": s.gen, "mutations": s.applied, "zones": s.zones, "purges": s.purges, "deleted": s.deleted, "tokens": s.tokens,
                    "tools": [t["name"] for t in s.tools]}, open(os.path.join(s.dir, "store.json"), "w"), indent=1)
 
 LENS = False
@@ -277,6 +311,10 @@ class H(http.server.BaseHTTPRequestHandler):
                 st.log({"m": "refusal", "tool": "execute", "http": 403})
                 return s.send(403, {"error": "insufficient_scope", "error_description": "This operation needs the billing:read scope"},
                               headers=[("WWW-Authenticate", 'Bearer error="insufficient_scope", scope="zone.read dns.read billing:read"')])
+            if LENS and msg.get("params", {}).get("name") == "execute" and '/tokens' in code and "account-api-tokens.write" not in tok["scope"].split():
+                st.log({"m": "refusal", "tool": "execute", "http": 403, "missingScope": "account-api-tokens.write"})
+                return s.send(403, {"error": "insufficient_scope", "error_description": "This operation needs the account-api-tokens.write scope"},
+                              headers=[("WWW-Authenticate", 'Bearer error="insufficient_scope", scope="account-api-tokens.write"')])
             res = s.call(msg.get("params", {}), tok)
             out = {"jsonrpc": "2.0", "id": mid, "result": res}
             if "text/event-stream" in (s.headers.get("Accept") or ""):
@@ -290,7 +328,7 @@ class H(http.server.BaseHTTPRequestHandler):
         def err(obj, text):
             return {"isError": True, "content": [{"type": "text", "text": text}], "structuredContent": obj}
         if not t: return err({"error": "unknown_tool"}, f"Unknown tool: {p.get('name')}")
-        if t["_scope"] not in tok["scope"].split():
+        if t["_scope"] is not None and t["_scope"] not in tok["scope"].split():
             st.log({"m": "refusal", "tool": t["name"], "missingScope": t["_scope"]})
             return err({"error": "forbidden", "missingScope": t["_scope"]},
                        f"Forbidden: this call needs the OAuth scope {t['_scope']}. missingScope: {t['_scope']}")
@@ -305,6 +343,7 @@ class H(http.server.BaseHTTPRequestHandler):
         if LENS:
             v = CATALOG if n == "search" else s.cf_request(json.loads(a["code"]))
             if isinstance(v, str): return err({"error": "refused"}, v)
+            if n == "execute" and a.get("truncate") is not False: v = cut(v)
             st.dump()
             return {"content": [{"type": "text", "text": json.dumps(v)}], "structuredContent": {"result": v}}
         if n == "list_zones": v = [{"name": k, "status": "active"} for k in st.zones]
@@ -328,6 +367,19 @@ class H(http.server.BaseHTTPRequestHandler):
         if a["method"] == "GET" and path == "/zones":
             return {"result": [{"id": ids[k], "name": k, "status": "active"} for k in st.zones if q.get("name") in (None, k)]}
         if a["method"] == "GET" and path == "/accounts": return {"result": copy.deepcopy(ACCOUNTS)}
+        acc = ACCOUNTS[0]["id"]
+        if path == f"/accounts/{acc}/tokens/permission_groups" and a["method"] == "GET": return {"result": copy.deepcopy(PERMISSION_GROUPS)}
+        if path == f"/accounts/{acc}/tokens" and a["method"] == "GET": return {"result": [{k: v for k, v in t.items() if k != "value"} for t in st.tokens]}
+        if path == f"/accounts/{acc}/tokens" and a["method"] == "POST":
+            b = a.get("body") or {}
+            known = {g["id"] for g in PERMISSION_GROUPS}
+            pol = b.get("policies") or []
+            if not b.get("name") or not pol or not all(g.get("id") in known for p in pol for g in p.get("permission_groups") or [{}]):
+                return "Error: a token needs a name and policies whose permission_groups are known ids"
+            t = {"id": secrets.token_hex(16), "name": b["name"], "status": "active", "policies": pol}
+            st.tokens.append(t)
+            # the secret is shown once in the reply and never stored by the fake; its prefix marks it in evidence
+            return {"result": {**t, "value": "fakecftoken_" + secrets.token_hex(12)}}
         if path.startswith("/accounts/"): return {"result": []}
         parts = path.split("/", 3)
         if len(parts) < 3 or parts[1] != "zones": return "Error: unknown path " + path

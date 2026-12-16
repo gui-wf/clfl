@@ -32,7 +32,7 @@ impl Problem {
 			Problem::Schema { pointer, msg, .. } => format!("{pointer}: {msg}"),
 			Problem::Path { msg } => msg.clone(),
 			Problem::NeedsScope { scopes } => format!("needs {}", scopes.iter().cloned().collect::<Vec<_>>().join(" ")),
-			Problem::Escalating { scope } => format!("{scope} grants more than itself; name it yourself to ask for it"),
+			Problem::Escalating { scope } => format!("{scope} grants more than itself; it is asked for only in the click of a plan that needs it, or by name at clfl login"),
 			Problem::Stale { op } => format!("operation {op} is no longer offered"),
 		}
 	}
@@ -192,6 +192,26 @@ pub fn fill_path(template: &str, args: &Value) -> Result<String, Problem> {
 	Ok(out)
 }
 
+/// Where a missing scope is being asked into.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Into {
+	/// One plan's own click: bound to its digest, held in memory, given back when it ends.
+	PlanClick,
+	/// The standing login.
+	Login,
+}
+
+/// The escalating scope a consent may not carry, if any. A plan's own click carries every scope
+/// the plan needs, an escalating one included: the user's words chose the op that needs it, and
+/// the click grants it for that plan only (decision 0004, amended 2026-12-16). The standing login
+/// never takes one by derivation; only `clfl login <scope>` names it.
+pub fn refused_scope(into: Into, scopes: &BTreeSet<Scope>, escalating: &BTreeSet<Scope>) -> Option<Scope> {
+	match into {
+		Into::PlanClick => None,
+		Into::Login => scopes.iter().find(|s| escalating.contains(*s)).cloned(),
+	}
+}
+
 pub fn check(p: Plan, rep: &Repertoire, grant: &Grant, escalating: &BTreeSet<Scope>) -> Result<Checked, Vec<Problem>> {
 	let mut problems = Vec::new();
 	let mut need = BTreeSet::new();
@@ -237,6 +257,15 @@ mod tests {
 		let mut p = Vec::new();
 		validate(&json!({"query": {"junk": 1}}), &close(&open), "", 0, &mut p);
 		assert!(p.iter().any(|x| x.text().contains("junk is not a field")), "{p:?}");
+	}
+
+	#[test]
+	fn a_plan_click_carries_an_escalating_scope_and_the_login_never_does() {
+		let esc = BTreeSet::from(["account-api-tokens.write".to_string()]);
+		let asked = BTreeSet::from(["account-api-tokens.write".to_string(), "account:read".to_string()]);
+		assert_eq!(refused_scope(Into::PlanClick, &asked, &esc), None);
+		assert_eq!(refused_scope(Into::Login, &asked, &esc).as_deref(), Some("account-api-tokens.write"));
+		assert_eq!(refused_scope(Into::Login, &BTreeSet::from(["dns.write".to_string()]), &esc), None);
 	}
 
 	#[test]

@@ -226,9 +226,35 @@ pub fn prompt(q: &str) -> String {
 	let _ = write!(o, "{q} ");
 	let _ = o.flush();
 	drop(o);
-	let mut s = String::new();
-	let _ = std::io::stdin().read_line(&mut s);
-	s.trim().to_lowercase()
+	read_line().unwrap_or_default().trim().to_lowercase()
+}
+
+/// Every terminal line clfl reads comes through one reader, so a wait that ends (the browser
+/// answered before a paste) leaves the next line to the next question instead of eating it.
+fn lines() -> &'static std::sync::Mutex<std::sync::mpsc::Receiver<String>> {
+	static L: std::sync::OnceLock<std::sync::Mutex<std::sync::mpsc::Receiver<String>>> = std::sync::OnceLock::new();
+	L.get_or_init(|| {
+		let (tx, rx) = std::sync::mpsc::channel();
+		std::thread::spawn(move || {
+			let mut line = String::new();
+			while std::io::stdin().read_line(&mut line).map(|n| n > 0).unwrap_or(false) {
+				if tx.send(std::mem::take(&mut line)).is_err() {
+					break;
+				}
+			}
+		});
+		std::sync::Mutex::new(rx)
+	})
+}
+
+/// The next terminal line, waiting for it; None at the end of input.
+pub fn read_line() -> Option<String> {
+	lines().lock().ok()?.recv().ok()
+}
+
+/// A terminal line already typed, without waiting.
+pub fn try_line() -> Option<String> {
+	lines().lock().ok()?.try_recv().ok()
 }
 
 pub fn is_yes(a: &str) -> bool {

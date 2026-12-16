@@ -27,6 +27,17 @@ impl Observation {
 	pub fn ok(&self) -> bool {
 		matches!(self, Observation::Ok { .. })
 	}
+	/// What the server said, in words a person reads.
+	pub fn text(&self) -> String {
+		match self {
+			Observation::Ok { .. } => "it answered".into(),
+			Observation::MissingScope { scope, .. } => format!("it needs {scope}"),
+			Observation::NoOauthScope { .. } => "the server says no OAuth scope covers it, so no login can read it".into(),
+			Observation::InvalidField { field, msg, .. } => format!("the server refused field {field}: {msg}"),
+			Observation::UnknownPath { .. } => "the server does not know that path".into(),
+			Observation::KnownNames { raw, .. } | Observation::Other { raw, .. } => format!("the server said: {raw}"),
+		}
+	}
 }
 
 /// The tool name and arguments one step sends.
@@ -38,7 +49,9 @@ pub fn wire(rep: &Repertoire, lens: Option<&Lens>, op_id: &str, args: &Value) ->
 			let t = lens.and_then(|l| l.invoke.as_ref()).ok_or_else(|| ClflError::new(Code::Usage, "no_lens", "this operation needs its lens, which is not loaded"))?;
 			let path = guard::fill_path(path, args).map_err(|p| ClflError::new(Code::Usage, "path_refused", p.text()))?;
 			let call = json!({"method": method, "path": path, "query": args.get("query"), "body": args.get("body")});
-			Ok((tool.clone(), json!({ t.arg.clone(): lens::render(t, &call) })))
+			let mut a = t.args.clone();
+			a.insert(t.arg.clone(), json!(lens::render(t, &call)));
+			Ok((tool.clone(), Value::Object(a)))
 		}
 	}
 }

@@ -21,7 +21,7 @@ mod words;
 
 use admit::{Admission, Outcome, Question, Then};
 use auth::{Bound, Consent, Ensured, Holding, Scope};
-use engine::AnyEngine;
+use engine::{AnyEngine, Engine};
 use error::{ClflError, Code};
 use guard::Problem;
 use history::{History, Last};
@@ -136,6 +136,61 @@ fn main() {
 	std::process::exit(reply.code as i32);
 }
 
+/// One fact of human output: a short label, padded so every value starts in the same column.
+fn line(label: &str, text: &str) -> String {
+	format!("{:<9}{text}", format!("{label}:"))
+}
+
+/// Ids in human text: a 32-hex id as its first 8 and an ellipsis. JSON keeps them whole.
+fn short_ids(s: &str) -> String {
+	let re = regex::Regex::new(r"\b([0-9a-f]{8})[0-9a-f]{24}\b").expect("regex");
+	re.replace_all(s, "$1\u{2026}").into_owned()
+}
+
+fn human_value(v: &Value) -> String {
+	short_ids(&v.as_str().map(String::from).unwrap_or_else(|| pyjson(v)))
+}
+
+/// A step for a person: the path with its parameters filled, then each other argument (a body
+/// key by key) on its own indented line.
+fn step_lines(s: &plan::Step) -> Vec<String> {
+	let args = s.args_json();
+	let mut head = s.name.clone();
+	let mut used = BTreeSet::new();
+	if let Some(o) = args.as_object() {
+		for (k, v) in o {
+			let slot = format!("{{{k}}}");
+			if head.contains(&slot) && v.is_string() {
+				head = head.replace(&slot, &human_value(v));
+				used.insert(k.clone());
+			}
+		}
+	}
+	let mut l = vec![line("step", &short_ids(&head))];
+	let pad = " ".repeat(11);
+	if let Some(o) = args.as_object() {
+		for (k, v) in o.iter().filter(|(k, _)| !used.contains(*k)) {
+			match v.as_object() {
+				Some(inner) if k == "body" || k == "query" => l.extend(inner.iter().map(|(ik, iv)| format!("{pad}{ik}: {}", human_value(iv)))),
+				_ => l.push(format!("{pad}{k}: {}", human_value(v))),
+			}
+		}
+	}
+	l
+}
+
+/// What a person can do when a write has no undo: a create is undone by deleting what it made.
+fn undo_by_hand(op: &str) -> String {
+	match op.split_once(' ') {
+		Some(("POST", path)) => {
+			let noun = path.rsplit('/').find(|s| !s.is_empty() && !s.starts_with('{')).unwrap_or("item");
+			let noun = noun.strip_suffix('s').unwrap_or(noun).replace(['_', '-'], " ");
+			format!("none - delete the {noun} in the dashboard if needed")
+		}
+		_ => "none".into(),
+	}
+}
+
 fn scopes_line(s: &BTreeSet<Scope>) -> String {
 	if s.is_empty() { "(none)".into() } else { s.iter().cloned().collect::<Vec<_>>().join(" ") }
 }
@@ -148,6 +203,15 @@ struct Steer {
 	/// Values lookup reads found, and keys whose lookup failed.
 	filled: BTreeMap<String, Arg>,
 	no_lookup: BTreeSet<String>,
+	/// The words a lens shape picks its rows by, when a question's answer named the row.
+	pick: Option<Vec<String>>,
+}
+
+/// Why a plan's pick did not fill: a reply for the person (a question, a refusal), or scopes the
+/// read needs that the token in hand does not hold.
+enum PickStop {
+	Reply(Reply),
+	Needs(BTreeSet<Scope>),
 }
 
 /// What a lookup read found for the words.
@@ -168,6 +232,22 @@ enum Consented {
 
 impl App {
 	async fn dispatch(&mut self, cmd: Command) -> Result<Reply, ClflError> {
+		let again = matches!(cmd, Command::Intent { .. } | Command::Run { .. } | Command::Answer { .. } | Command::Method { .. } | Command::Tools | Command::Whoami).then(|| cmd.clone());
+		match self.dispatch_once(cmd).await {
+			// a person at a terminal is not sent off to type `clfl login`: clfl opens it, then goes on
+			Err(e) if (e.kind == "expired" || e.kind == "not_logged_in") && again.is_some() && render::stdin_tty() && render::stdout_tty() && !self.json && !self.o.headless && auth::can_open_browser() => {
+				let why = if e.kind == "expired" { "login expired" } else { "not logged in" };
+				let held: BTreeSet<Scope> = auth::current(&self.st).ok().flatten().map(|c| c.scopes()).unwrap_or_default();
+				let mut notes = Vec::new();
+				let sayf = |l: &str| say(false, &if l.starts_with("opening browser") { format!("{why} - {l}") } else { l.to_string() });
+				auth::ensure(&held, Consent::Browser { show: None }, Holding::Login { for_secs: self.o.for_secs }, &self.st, &sayf, &mut notes).await?;
+				self.dispatch_once(again.expect("checked")).await
+			}
+			r => r,
+		}
+	}
+
+	async fn dispatch_once(&mut self, cmd: Command) -> Result<Reply, ClflError> {
 		match cmd {
 			Command::Help => Ok(Reply::new(Code::Done, json!({"kind": "help", "text": HELP}), HELP)),
 			Command::Empty => Err(ClflError::usage("say what you want done, for example: clfl list my zones").next("clfl list my zones")),
@@ -304,7 +384,8 @@ impl App {
 		}
 		rep.derive_write_needs();
 		if let Some(c) = rep.changed.take() {
-			say(self.json, &format!("repertoire changed ({} -> {}): added {:?} removed {:?} changed {:?}", c.from, c.to, c.added, c.removed, c.changed));
+			let list = |v: &[String]| if v.is_empty() { "none".to_string() } else { v.join(", ") };
+			say(self.json, &format!("repertoire changed ({} -> {}): added {}; removed {}; changed {}", c.from, c.to, list(&c.added), list(&c.removed), list(&c.changed)));
 			self.changed = Some(c);
 		}
 		Ok((mcp, rep))
@@ -370,12 +451,13 @@ impl App {
 					}
 					Looked::Ask(mut q) => {
 						q.notes.splice(0..0, looked);
-						return self.ask(q);
+						return self.ask(q).await;
 					}
 					Looked::Each(rows, left) => return self.each(&p, rows, left, looked, mcp, &rep).await,
 				},
 				Outcome::RunRead(mut plan) => {
 					plan.notes.splice(0..0, looked);
+					self.shape(&mut plan, steer.pick.clone());
 					if self.o.dry {
 						return self.propose(plan, &mut mcp, &rep).await;
 					}
@@ -385,18 +467,28 @@ impl App {
 				}
 				Outcome::Propose(mut plan) => {
 					plan.notes.splice(0..0, looked);
+					self.shape(&mut plan, steer.pick.clone());
 					return self.propose(plan, &mut mcp, &rep).await;
 				}
 				Outcome::Ask(mut q) => {
 					q.notes.splice(0..0, looked);
-					return self.ask(q);
+					return self.ask(q).await;
 				}
-				Outcome::Near { said, near, notes } => {
+				Outcome::Near { said, near, guess, notes } => {
 					let names: Vec<String> = near.iter().filter_map(|n| rep.op(n)).map(|o| o.name.clone()).collect();
+					let mut human = vec![format!("no command matches {said:?}")];
+					let closest = guess.as_ref().and_then(|g| rep.op(g)).map(|o| o.name.clone());
+					if let Some(c) = &closest {
+						human.push(line("closest", &format!("{c} (a guess, not run)")));
+					}
+					let rest: Vec<&String> = names.iter().filter(|n| Some(*n) != closest.as_ref()).collect();
+					if !rest.is_empty() {
+						human.push(line("near", &rest.iter().map(|n| n.as_str()).collect::<Vec<_>>().join(", ")));
+					}
 					return Ok(Reply::new(
 						Code::Usage,
-						json!({"kind": "near", "said": said, "near": names, "note": notes.join("; "), "notes": notes}),
-						format!("nothing here matches {said:?} by words or spelling; {}.\nnear: {}", notes.join("; "), names.join(", ")),
+						json!({"kind": "near", "said": said, "near": names, "guess": closest, "note": notes.join("; "), "notes": notes}),
+						human.join("\n"),
 					));
 				}
 			}
@@ -410,7 +502,6 @@ impl App {
 		let (Some(read), Some(op)) = (rep.op(&p.read), rep.op(&p.op)) else { return Looked::Failed(format!("the read that finds {} is gone", p.key)) };
 		let l = &p.lookup;
 		let rplan = Plan::one(&format!("find {} for {}", p.key, input.raw), read, p.read_args.clone(), rep, vec![]);
-		let line = plan::step_line(&rplan.steps[0]);
 		let grant = auth::grant(&self.st).ok().flatten().unwrap_or(auth::Grant { scopes: BTreeSet::new(), expires_at: 0 });
 		let esc = self.lens.as_ref().map(|l| l.escalating.clone()).unwrap_or_default();
 		let failed = |why: String| Looked::Failed(format!("could not read {} to find {}: {why}", read.name, p.key));
@@ -418,7 +509,8 @@ impl App {
 			Ok(c) => c,
 			Err(pr) => return failed(pr.iter().map(Problem::text).collect::<Vec<_>>().join("; ")),
 		};
-		say(self.json, &format!("reading: {line} to find {}", p.key));
+
+		say(self.json, &format!("looking up your {}\u{2026}", p.key.trim_end_matches("_id").replace('_', " ")));
 		let value = match runner::run(checked, mcp, rep, self.lens.as_ref(), &self.st).await {
 			Ok((_, obs)) => match obs.last() {
 				Some(Observation::Ok { value, .. }) => value.clone(),
@@ -426,7 +518,7 @@ impl App {
 					let _ = self.learn(&read.id, scope);
 					return failed(format!("needs {scope}"));
 				}
-				o => return failed(format!("{o:?}")),
+				o => return failed(o.map(Observation::text).unwrap_or_else(|| "no answer".into())),
 			},
 			Err(e) => return failed(e.message),
 		};
@@ -532,7 +624,7 @@ impl App {
 					scope_gap.get_or_insert((scope, plan));
 				}
 				Observation::Other { raw, .. } | Observation::KnownNames { raw, .. } => unread.push(format!("{name} ({})", raw.chars().take(120).collect::<String>())),
-				o => unread.push(format!("{name} ({o:?})")),
+				o => unread.push(format!("{name} ({})", o.text())),
 			}
 		}
 		// nothing read because the login lacks the scope: the way forward is the consent for it
@@ -567,14 +659,219 @@ impl App {
 		))
 	}
 
-	fn ask(&self, q: Question) -> Result<Reply, ClflError> {
+	/// A question: at a terminal, asked here and answered at once; otherwise saved, with the
+	/// command that answers it.
+	async fn ask(&mut self, q: Question) -> Result<Reply, ClflError> {
 		store::write_json(&self.st.state.join("questions").join(format!("{}.json", q.id)), &q)?;
+		if render::stdin_tty() && render::stdout_tty() && !self.json {
+			say(false, &q.text);
+			for c in &q.choices {
+				say(false, &format!("  {:>2}  {}", c.n, c.text));
+			}
+			let a = render::prompt(&format!("which one? [1-{}, Enter to stop]", q.choices.len()));
+			if let Ok(n) = a.parse::<usize>()
+				&& q.choices.iter().any(|c| c.n == n)
+			{
+				return Box::pin(self.answer(&q.id, n)).await;
+			}
+			return Ok(Reply::new(Code::Question, json!({"kind": "question", "id": q.id, "text": q.text, "next": format!("clfl answer {} <n>", q.id)}), line("later", &format!("clfl answer {} <n>", q.id))));
+		}
 		let choices: Vec<Value> = q.choices.iter().map(|c| json!({"n": c.n, "text": c.text})).collect();
 		let mut human = vec![q.text.clone()];
-		human.extend(q.choices.iter().map(|c| format!("  {}  {}", c.n, c.text)));
-		human.extend(q.notes.iter().map(|n| format!("  ({n})")));
-		human.push(format!("answer: clfl answer {} <n>", q.id));
+		human.extend(q.choices.iter().map(|c| format!("  {:>2}  {}", c.n, c.text)));
+		human.extend(q.notes.iter().map(|n| line("note", n)));
+		human.push(line("next", &format!("clfl answer {} <n>", q.id)));
 		Ok(Reply::new(Code::Question, json!({"kind": "question", "id": q.id, "text": q.text, "choices": choices, "notes": q.notes, "next": format!("clfl answer {} <n>", q.id)}), human.join("\n")))
+	}
+
+	fn shape_of(&self, op_name: &str) -> Option<lens::Shape> {
+		self.lens.as_ref()?.shapes.iter().find(|s| s.op == op_name).cloned()
+	}
+
+	/// The body of a write its lens shape builds from the words: the template with the step's
+	/// arguments and a default name in it, and, when the shape picks rows, the words left for the
+	/// pick. A body the user typed (`name=x`) wins over the template, key by key.
+	fn shape(&self, plan: &mut Plan, pick_words: Option<Vec<String>>) {
+		if plan.steps.len() != 1 {
+			return;
+		}
+		let Some(sh) = self.shape_of(&plan.steps[0].name) else { return };
+		let said = plan.said.clone();
+		let step = &mut plan.steps[0];
+		let typed = step.args.get(&sh.into).and_then(|a| a.value.as_object().cloned()).unwrap_or_default();
+		let mut vars: BTreeMap<String, String> = step.args.iter().filter_map(|(k, a)| Some((k.clone(), a.value.as_str()?.to_string()))).collect();
+		vars.insert("said".into(), said.clone());
+		let name = typed
+			.get("name")
+			.and_then(Value::as_str)
+			.map(String::from)
+			.or_else(|| sh.name.as_ref().and_then(|t| lens::instantiate(&json!(t), &vars).0.as_str().map(|n| n.chars().take(120).collect())));
+		if let Some(n) = name {
+			vars.insert("name".into(), n);
+		}
+		let (mut body, hole) = lens::instantiate(&sh.template, &vars);
+		if let Some(o) = body.as_object_mut() {
+			o.extend(typed);
+		}
+		let hole = hole.filter(|h| body.pointer(h) == Some(&json!([])));
+		step.args.insert(sh.into.clone(), Arg { value: body, from: Provenance::Shape { said } });
+		if let (Some(h), true) = (hole, sh.pick.is_some()) {
+			let words = pick_words.unwrap_or_else(|| plan.unused.clone());
+			// the words left over are what the pick reads, so they were used; the plan shows the pick
+			plan.notes.retain(|n| !n.starts_with("did not use: "));
+			plan.fill = Some(plan::Fill { words, at: format!("/{}{h}", sh.into), needs: BTreeSet::new() });
+		}
+		plan.reading = plan::step_line(&plan.steps[0]);
+	}
+
+	/// Fill a plan's pick from its read, on `mcp` with `grant` (the login, or the plan's own click
+	/// when the read needs the same scope as the write). One row named: it goes in the body. Several
+	/// or none: a question with the rows as choices.
+	async fn pick(&mut self, plan: &mut Plan, mcp: &mut McpClient, rep: &Repertoire, grant: &auth::Grant, after_click: bool) -> Result<(), PickStop> {
+		let Some(fill) = plan.fill.clone() else { return Ok(()) };
+		let stop = |why: String| PickStop::Reply(Reply::new(Code::Refused, json!({"kind": "error", "code": "pick_failed", "plan": plan.id, "message": why}), format!("{why}; nothing was written")));
+		let Some(p) = self.shape_of(&plan.steps[0].name).and_then(|s| s.pick) else { return Err(stop("the lens that builds this body is not loaded".into())) };
+		let kind = p.kind.clone().unwrap_or_else(|| "rows".into());
+		let Some(read) = rep.ops.iter().find(|o| o.name == p.read) else { return Err(stop(format!("the server no longer offers {}", p.read))) };
+		let req = guard::required(&read.input);
+		let args: BTreeMap<String, Arg> = plan.steps[0].args.iter().filter(|(k, _)| req.contains(k)).map(|(k, a)| (k.clone(), a.clone())).collect();
+		let rplan = Plan::one(&format!("{kind} for {}", plan.id), read, args, rep, vec![]);
+		let esc = self.lens.as_ref().map(|l| l.escalating.clone()).unwrap_or_default();
+		let checked = match guard::check(rplan, rep, grant, &esc) {
+			Ok(c) => c,
+			Err(pr) => {
+				let scopes: BTreeSet<Scope> = pr
+					.iter()
+					.flat_map(|x| match x {
+						Problem::NeedsScope { scopes } => scopes.iter().cloned().collect(),
+						Problem::Escalating { scope } => vec![scope.clone()],
+						_ => vec![],
+					})
+					.collect();
+				if !scopes.is_empty() && pr.iter().all(|x| matches!(x, Problem::NeedsScope { .. } | Problem::Escalating { .. })) {
+					return Err(PickStop::Needs(scopes));
+				}
+				return Err(stop(format!("could not read {}: {}", read.name, pr.iter().map(Problem::text).collect::<Vec<_>>().join("; "))));
+			}
+		};
+		say(self.json, &format!("looking up the {kind}\u{2026}"));
+		let value = match runner::run(checked, mcp, rep, self.lens.as_ref(), &self.st).await {
+			Ok((_, obs)) => match obs.last() {
+				Some(Observation::Ok { value, .. }) => value.clone(),
+				Some(Observation::MissingScope { scope, .. }) => {
+					let _ = self.learn(&read.id, scope);
+					return Err(PickStop::Needs(BTreeSet::from([scope.clone()])));
+				}
+				o => return Err(stop(format!("could not read {}: {}", read.name, o.map(Observation::text).unwrap_or_else(|| "no answer".into())))),
+			},
+			Err(e) => return Err(stop(format!("could not read {}: {}", read.name, e.message))),
+		};
+		let rows = resolve::rows(&value);
+		let cut = lens::truncation(&value);
+		self.keep_rows(&p, &read.name, &rows, cut.as_deref());
+		if let Some(c) = &cut {
+			return Err(stop(format!("the server cut the list of {kind} short ({c}), so a pick from it could miss the one you mean")));
+		}
+		let label = |i: usize| rows[i].get(&p.by).map(show_value).unwrap_or_default();
+		let terminal = render::stdin_tty() && render::stdout_tty() && !self.json;
+		let mut words = fill.words.clone();
+		for _ in 0..3 {
+			let (ix, text) = match self.choose(&p, &rows, &words, &kind).await {
+				Ok((i, how)) => return self.put_pick(plan, &fill, &p, &rows, i, how, &words, &read.name),
+				Err(x) => x,
+			};
+			const MAX: usize = 10;
+			let mut choices: Vec<admit::Choice> = ix
+				.iter()
+				.take(MAX)
+				.enumerate()
+				.map(|(n, i)| admit::Choice { n: n + 1, text: label(*i), then: Then::Pick { op: plan.steps[0].op.clone(), words: repertoire::tokens(&label(*i)) } })
+				.collect();
+			let other = choices.len() + 1;
+			choices.push(admit::Choice { n: other, text: "something else (say it in other words)".into(), then: Then::Other });
+			if terminal {
+				// a person at the terminal answers here, and the plan goes on with the grant in hand
+				say(false, &text);
+				for c in &choices {
+					say(false, &format!("  {:>2}  {}", c.n, c.text));
+				}
+				let a = render::prompt(&format!("which one? [1-{other}, Enter to stop]"));
+				match a.parse::<usize>() {
+					Ok(n) if n >= 1 && n < other => return self.put_pick(plan, &fill, &p, &rows, ix[n - 1], "your choice", &words, &read.name),
+					Ok(n) if n == other => {
+						let w = render::prompt("say it in other words:");
+						if w.is_empty() {
+							break;
+						}
+						words = w.split_whitespace().map(String::from).collect();
+						continue;
+					}
+					_ => break,
+				}
+			}
+			let mut notes = vec![format!("nothing was written; plan {} is left as proposed", plan.id)];
+			if after_click {
+				notes.push("answering makes a new plan, with its own click".into());
+			}
+			let q = Question { id: format!("q{}", store::random_hex(2)), said: plan.said.split_whitespace().map(String::from).collect(), text, choices, notes };
+			return Err(PickStop::Reply(self.ask(q).await.unwrap_or_else(|e| Reply::new(e.code, e.json(), e.human()))));
+		}
+		Err(PickStop::Reply(Reply::new(Code::Proposed, json!({"kind": "error", "code": "not_picked", "plan": plan.id}), format!("no {kind} picked; nothing was written"))))
+	}
+
+	/// The row the words name, by words first and, when they name none or several, by meaning: the
+	/// rows ranked by embedding against the words, and the model's pick among the closest ten,
+	/// taken only when it shares a word with what was said. Otherwise the rows to ask with, and why.
+	async fn choose(&self, p: &lens::Pick, rows: &[serde_json::Map<String, Value>], words: &[String], kind: &str) -> Result<(usize, &'static str), (Vec<usize>, String)> {
+		let said = words.join(" ");
+		let (cands, mut ix, text) = match p.pick(rows, words) {
+			lens::Picked::One(i) => return Ok((i, "your words name it")),
+			lens::Picked::Several(ix) => (ix.clone(), ix, format!("\"{said}\" names several {kind}; which one?")),
+			lens::Picked::None(ix) => ((0..rows.len()).filter(|i| p.admits(&rows[*i])).collect(), ix, format!("\"{said}\" names none of the {kind}; the closest:")),
+		};
+		let name = |i: usize| rows[i].get(&p.by).map(show_value).unwrap_or_default();
+		let texts: Vec<String> = std::iter::once(said.clone()).chain(cands.iter().map(|i| name(*i))).collect();
+		if cands.is_empty() {
+			return Err((ix, text));
+		}
+		if let Ok(v) = self.engine.embed(&texts).await
+			&& v.len() == texts.len()
+		{
+			let mut by: Vec<(f32, usize)> = cands.iter().enumerate().map(|(j, i)| (resolve::cosine(&v[0], &v[j + 1]), *i)).collect();
+			by.sort_by(|a, b| b.0.total_cmp(&a.0));
+			let top: Vec<usize> = by.into_iter().take(10).map(|x| x.1).collect();
+			let choices: Vec<(String, String)> = top.iter().map(|i| (name(*i), kind.to_string())).collect();
+			if let Ok(Some(k)) = self.engine.pick(&said, &choices).await
+				&& p.overlap(&rows[top[k]], words) > 0
+			{
+				return Ok((top[k], "by meaning"));
+			}
+			ix = top;
+		}
+		Err((ix, text))
+	}
+
+	/// Put the picked row in the plan's body, with a note of which and how.
+	#[allow(clippy::too_many_arguments)]
+	fn put_pick(&self, plan: &mut Plan, fill: &plan::Fill, p: &lens::Pick, rows: &[serde_json::Map<String, Value>], i: usize, how: &str, words: &[String], read: &str) -> Result<(), PickStop> {
+		let kind = p.kind.clone().unwrap_or_else(|| "rows".into());
+		let stop = |why: String| PickStop::Reply(Reply::new(Code::Refused, json!({"kind": "error", "code": "pick_failed", "plan": plan.id, "message": why}), format!("{why}; nothing was written")));
+		let Some(v) = rows[i].get(&p.value) else { return Err(stop(format!("the {kind} row has no {}", p.value))) };
+		let (key, rest) = fill.at.trim_start_matches('/').split_once('/').map(|(k, r)| (k.to_string(), format!("/{r}"))).unwrap_or((fill.at.trim_start_matches('/').to_string(), String::new()));
+		let Some(slot) = plan.steps[0].args.get_mut(&key).and_then(|a| a.value.pointer_mut(&rest)) else { return Err(stop(format!("the body has no place at {}", fill.at))) };
+		*slot = json!([{ p.as_key.clone(): v.clone() }]);
+		let n = rows[i].get(&p.by).map(show_value).unwrap_or_default();
+		plan.fill = None;
+		plan.notes.push(format!("{kind}: picked {n}: {how} (from \"{}\", of the {} {read} lists)", words.join(" "), rows.len()));
+		plan.reading = plan::step_line(&plan.steps[0]);
+		Ok(())
+	}
+
+	/// The rows a pick read, kept (names, ids, scopes; nothing secret) so a later look can see what
+	/// the server listed and whether it cut the list.
+	fn keep_rows(&self, p: &lens::Pick, read: &str, rows: &[serde_json::Map<String, Value>], cut: Option<&str>) {
+		let keep: Vec<Value> = rows.iter().map(|r| json!({"by": r.get(&p.by), "value": r.get(&p.value), "where": p.where_.keys().map(|k| (k.clone(), r.get(k).cloned().unwrap_or(Value::Null))).collect::<serde_json::Map<_, _>>()})).collect();
+		let _ = store::write_json(&self.st.cache_file("picked"), &json!({"read": read, "at": auth::now(), "count": rows.len(), "cut": cut, "rows": keep}));
 	}
 
 	/// Read the prior state a write will change, through the guard and the runner, and derive the
@@ -610,7 +907,7 @@ impl App {
 					let _ = self.learn(&read.id, scope);
 					plan.undo_note = Some(format!("could not read the prior state: needs {scope}"));
 				}
-				o => plan.undo_note = Some(format!("could not read the prior state: {o:?}")),
+				o => plan.undo_note = Some(format!("could not read the prior state with {}: {}", read.name, o.map(Observation::text).unwrap_or_else(|| "no answer".into()))),
 			},
 			Err(e) => plan.undo_note = Some(format!("could not read the prior state: {}", e.message)),
 		}
@@ -622,8 +919,27 @@ impl App {
 		}
 		// the guard's verdict is part of what a dry run shows
 		let grant = auth::grant(&self.st)?.unwrap_or(auth::Grant { scopes: BTreeSet::new(), expires_at: 0 });
+		// a pick the login can read is made now, so the plan shows the rows it names; one whose read
+		// needs a scope the login lacks is made on the plan's own click
+		if plan.fill.is_some() {
+			match self.pick(&mut plan, mcp, rep, &grant, false).await {
+				Ok(()) => {}
+				Err(PickStop::Needs(n)) => {
+					if let Some(f) = plan.fill.as_mut() {
+						f.needs.extend(n);
+					}
+				}
+				Err(PickStop::Reply(r)) => return Ok(r),
+			}
+		}
 		let esc = self.lens.as_ref().map(|l| l.escalating.clone()).unwrap_or_default();
-		let problems = guard::check(plan.clone(), rep, &grant, &esc).err().unwrap_or_default();
+		// an escalating scope the words chose an op for is asked for in that plan's click (decision 0004)
+		let problems: Vec<Problem> = guard::check(plan.clone(), rep, &grant, &esc)
+			.err()
+			.unwrap_or_default()
+			.into_iter()
+			.filter(|p| !matches!(p, Problem::Escalating { .. }))
+			.collect();
 		if problems.is_empty() {
 			plan.state = PlanState::Checked;
 		}
@@ -633,47 +949,99 @@ impl App {
 		let text = self.plan_text(&plan, rep, &grant, &problems);
 		let obj = self.plan_json(&plan, rep, &grant, &problems);
 		if self.o.dry || self.json || !render::stdin_tty() {
-			return Ok(Reply::new(Code::Proposed, obj, format!("{text}\nrun it: clfl run {} yes", plan.id)));
+			return Ok(Reply::new(Code::Proposed, obj, format!("{text}\n{}", line("next", &format!("clfl run {} yes", plan.id)))));
 		}
 		say(false, &text);
 		if render::is_yes(&render::prompt("run it? [y/N]")) {
 			let (mcp2, rep2) = self.connect().await?;
 			return self.execute(plan, mcp2, rep2).await;
 		}
-		Ok(Reply::new(Code::Proposed, obj, format!("not run. later: clfl run {} yes", plan.id)))
+		Ok(Reply::new(Code::Proposed, obj, format!("not run\n{}", line("later", &format!("clfl run {} yes", plan.id)))))
 	}
 
+	/// The scopes a plan needs: its steps', and those of the read its pick still has to make.
 	fn needs(&self, plan: &Plan, rep: &Repertoire) -> BTreeSet<Scope> {
-		plan.steps.iter().filter_map(|s| rep.op(&s.op)).flat_map(|o| o.needs.clone().unwrap_or_default()).collect()
+		let mut n: BTreeSet<Scope> = plan.steps.iter().filter_map(|s| rep.op(&s.op)).flat_map(|o| o.needs.clone().unwrap_or_default()).collect();
+		if let Some(f) = &plan.fill {
+			n.extend(f.needs.iter().cloned());
+		}
+		if plan.fill.is_some()
+			&& let Some(p) = self.shape_of(&plan.steps[0].name).and_then(|s| s.pick)
+			&& let Some(read) = rep.ops.iter().find(|o| o.name == p.read)
+		{
+			n.extend(read.needs.clone().unwrap_or_default());
+		}
+		n
+	}
+
+	/// What the one click for a plan grants, said plainly; an escalating scope is named for what it lets the plan do.
+	fn click_text(&self, scopes: &BTreeSet<Scope>) -> String {
+		let esc = self.lens.as_ref().map(|l| l.escalating.clone()).unwrap_or_default();
+		let mut t = "one browser click, this plan only".to_string();
+		if scopes.iter().any(|s| esc.contains(s)) {
+			t.push_str("; can mint tokens with any of your permissions");
+		}
+		t
+	}
+
+	/// What a plan's notes say to a person: the value a read found under its own label, the pick
+	/// under the lens's label, every other note on its own line.
+	fn note_lines(&self, plan: &Plan) -> Vec<String> {
+		let mut l = Vec::new();
+		let mut found = Vec::new();
+		for s in &plan.steps {
+			for (k, a) in &s.args {
+				if let Provenance::Lookup { how, .. } = &a.from {
+					let label = k.trim_end_matches("_id").replace('_', " ");
+					let how = if how == "the only one" { format!("your only {label}") } else { how.clone() };
+					l.push(line(&label, &format!("{} ({how})", human_value(&a.value))));
+					found.push(format!("{k}="));
+				}
+			}
+		}
+		let pick = self.shape_of(&plan.steps[0].name).and_then(|s| s.pick);
+		for n in plan.notes.iter().filter(|n| !found.iter().any(|f| n.starts_with(f.as_str()))) {
+			match pick.as_ref().and_then(|p| Some((p.label.clone().or(p.kind.clone())?, n.strip_prefix(&format!("{}: ", p.kind.clone()?))?.to_string()))) {
+				Some((label, rest)) => l.push(line(&label, rest.split(" (from ").next().unwrap_or(&rest))),
+				None => l.push(line("note", &short_ids(n))),
+			}
+		}
+		l
 	}
 
 	fn plan_text(&self, plan: &Plan, rep: &Repertoire, grant: &auth::Grant, problems: &[Problem]) -> String {
 		let kind = if plan.writes() { "write" } else { "read" };
-		let mut l = vec![format!("plan {}  ({kind}: proposed, not run{})", plan.id, if self.o.dry { ", dry: nothing sent" } else { "" })];
+		let mut l = vec![format!("plan {}  {kind}  {}", plan.id, if self.o.dry { "dry run, nothing sent" } else { "not run" })];
 		for s in &plan.steps {
-			l.push(format!("  {}", plan::step_line(s)));
+			l.extend(step_lines(s));
 		}
-		if !plan.notes.is_empty() {
-			l.push(format!("  from: {}", plan.notes.join("; ")));
+		l.extend(self.note_lines(plan));
+		if let Some(f) = &plan.fill
+			&& let Some(p) = self.shape_of(&plan.steps[0].name).and_then(|s| s.pick)
+		{
+			let label = p.label.or(p.kind).unwrap_or_else(|| "pick".into());
+			l.push(line(&label, &format!("chosen at run time from \"{}\" (shown in the result)", f.words.join(" "))));
 		}
+		let esc = self.lens.as_ref().map(|l| l.escalating.clone()).unwrap_or_default();
 		let needs = self.needs(plan, rep);
 		if !needs.is_empty() {
 			let missing: BTreeSet<Scope> = needs.difference(&grant.scopes).cloned().collect();
 			let how = match (missing.is_empty(), plan.writes()) {
-				(true, true) => " (standing: your login holds it)".to_string(),
+				(true, true) => " (your login holds it)".to_string(),
 				(true, false) => String::new(),
-				(false, true) => " - one click in the browser, for this plan only".to_string(),
+				(false, true) => format!(" ({})", self.click_text(&missing)),
+				(false, false) if missing.iter().any(|s| esc.contains(s)) => format!(" ({})", self.click_text(&missing)),
 				(false, false) => format!(" (you have {})", scopes_line(&grant.scopes)),
 			};
-			l.push(format!("  needs: {}{how}", scopes_line(&needs)));
+			l.push(line("needs", &format!("{}{how}", scopes_line(&needs))));
 		}
 		for p in problems.iter().filter(|p| !matches!(p, Problem::NeedsScope { .. })) {
-			l.push(format!("  problem: {}", p.text()));
+			l.push(line("problem", &short_ids(&p.text())));
 		}
 		match (&plan.undo, &plan.undo_note) {
-			(Some(u), _) => l.push(format!("  undo:  clfl run {} undo  ({})", plan.id, plan::step_line(&u.steps[0]))),
-			(None, Some(n)) => l.push(format!("  undo:  none ({n})")),
-			(None, None) if self.o.dry => l.push("  undo:  not derived on a dry run (it would need a read)".into()),
+			(Some(_), _) => l.push(line("undo", &format!("clfl run {} undo yes", plan.id))),
+			(None, Some(_)) => l.push(line("undo", &undo_by_hand(&plan.steps[0].name))),
+			(None, None) if self.o.dry => l.push(line("undo", "not derived on a dry run")),
 			_ => {}
 		}
 		l.join("\n")
@@ -686,6 +1054,7 @@ impl App {
 			"needs": self.needs(plan, rep), "granted": grant.scopes, "problems": problems,
 			"undo": plan.undo.as_ref().map(|u| json!({"id": u.id, "reading": u.reading, "next": format!("clfl run {} undo yes", plan.id)})),
 			"undo_note": plan.undo_note, "next": format!("clfl run {} yes", plan.id),
+			"pick": plan.fill.as_ref().map(|f| json!({"words": f.words, "at": f.at, "when": "after the click"})),
 		})
 	}
 
@@ -714,13 +1083,34 @@ impl App {
 		}
 		for _round in 0..3 {
 			let grant = auth::grant(&self.st)?.ok_or_else(|| ClflError::new(Code::NeedsConsent, "not_logged_in", "not logged in").next("clfl login"))?;
+			// the rows a body still has to pick, read on the login when it can; the scope the read
+			// turns out to need joins the plan's click
+			if plan.fill.is_some() {
+				match self.pick(&mut plan, &mut mcp, &rep, &grant, false).await {
+					Ok(()) => {}
+					Err(PickStop::Reply(r)) => return Ok(r),
+					Err(PickStop::Needs(s)) => {
+						let mut needs = self.needs(&plan, &rep);
+						needs.extend(s);
+						return self.click(plan, &rep, needs, None).await;
+					}
+				}
+			}
 			let checked = match guard::check(plan.clone(), &rep, &grant, &esc) {
 				Ok(c) => c,
 				Err(problems) => {
-					if let Some(Problem::NeedsScope { scopes }) = problems.iter().find(|p| matches!(p, Problem::NeedsScope { .. }))
-						&& problems.len() == 1 {
-							// a scope some write is known to need never enters the login by derivation
-							if plan.writes() || scopes.iter().any(|s| rep.write_capable(s)) {
+					let scopes: BTreeSet<Scope> = problems
+						.iter()
+						.flat_map(|p| match p {
+							Problem::NeedsScope { scopes } => scopes.iter().cloned().collect(),
+							Problem::Escalating { scope } => vec![scope.clone()],
+							_ => vec![],
+						})
+						.collect();
+					if !scopes.is_empty() && problems.iter().all(|p| matches!(p, Problem::NeedsScope { .. } | Problem::Escalating { .. })) {
+							// a scope some write is known to need never enters the login by derivation, and
+							// an escalating one the words chose an op for is asked for in this plan's click
+							if plan.writes() || scopes.iter().any(|s| rep.write_capable(s) || esc.contains(s)) {
 								let needs = self.needs(&plan, &rep);
 								return self.click(plan, &rep, needs, None).await;
 							}
@@ -752,7 +1142,7 @@ impl App {
 					let (value, narrowed) = if done.writes() { (value.clone(), None) } else { render::narrow(value, &rest) };
 					let value = &value;
 					let (shown, left_out) = if done.writes() || self.o.full { (value.clone(), None) } else { render::compact(value, render::ROWS_BUDGET) };
-					let mut human = if done.writes() { format!("ran {}: {}", done.id, pyjson(value)) } else { render::table(&shown) };
+					let mut human = if done.writes() { self.ran_text(&done, value) } else { render::table(&shown) };
 					let mut notes = done.notes.clone();
 					notes.extend(narrowed);
 					notes.extend(left_out);
@@ -768,7 +1158,7 @@ impl App {
 				}
 				Some(Observation::MissingScope { step, scope, .. }) => {
 					self.learn(&done.steps[*step].op, scope)?;
-					if done.writes() || rep.write_capable(scope) {
+					if done.writes() || rep.write_capable(scope) || esc.contains(scope) {
 						let mut needs = self.needs(&plan, &rep);
 						needs.insert(scope.clone());
 						return self.click(plan, &rep, needs, None).await;
@@ -812,20 +1202,45 @@ impl App {
 		Err(ClflError::new(Code::NeedsConsent, "consent_loop", "the server kept asking for more scopes; stopped after three consents").with("plan", json!(plan.id)))
 	}
 
+	/// What a write's result says to a person. A field the server shows once (a token's secret) is
+	/// set apart, on its own line, with that said; clfl keeps no copy of it.
+	fn ran_text(&self, done: &Plan, value: &Value) -> String {
+		let once = self.shape_of(&done.steps[0].name).and_then(|s| s.shown_once);
+		let mut head = vec![format!("ran {}", done.id)];
+		head.extend(self.note_lines(done));
+		let head = head.join("\n");
+		// the field sits in the result itself, or in the API's {"result": ...} envelope
+		let at = |f: &str| if value.get(f).is_some() { format!("/{f}") } else { format!("/result/{f}") };
+		match once.as_ref().and_then(|f| Some((f, at(f), value.pointer(&at(f))?.as_str()?.to_string()))) {
+			Some((f, ptr, secret)) => {
+				let mut rest = value.clone();
+				if let Some(x) = rest.pointer_mut(&ptr) {
+					*x = json!("(below)");
+				}
+				format!("{head}\n{}\n\n{}\n{}shown once: the server never shows it again; clfl keeps no copy", line("result", &human_value(&rest)), line(f, &secret), " ".repeat(9))
+			}
+			None => format!("{head}\n{}", line("result", &human_value(value))),
+		}
+	}
+
 	fn refuse_plan(&self, plan: &Plan, rep: &Repertoire, problems: Vec<Problem>) -> Reply {
 		let stale = plan.repertoire != rep.fingerprint && problems.iter().any(|p| matches!(p, Problem::Stale { .. } | Problem::Schema { .. }));
 		let (code, kind, why) = if stale {
 			(Code::Usage, "stale_plan", format!("plan {} no longer fits the server (it changed since the plan was made)", plan.id))
 		} else if let Some(Problem::Escalating { scope }) = problems.iter().find(|p| matches!(p, Problem::Escalating { .. })) {
-			(Code::Refused, "escalating_scope", format!("this needs {scope}, which lets clfl create API tokens with any permission you have; clfl never asks for it on its own. Say it yourself: clfl login {scope}"))
+			(Code::Refused, "escalating_scope", format!("this needs {scope}, which lets clfl create API tokens with any permission you have; clfl never adds it to your login on its own. A plan that needs it asks for it in that plan's own click; to hold it standing, say: clfl login {scope}"))
 		} else {
 			(Code::Usage, "invalid_plan", format!("plan {} does not pass the guard", plan.id))
 		};
 		let texts: Vec<String> = problems.iter().map(Problem::text).collect();
+		let human = match problems.iter().find_map(|p| if let Problem::Escalating { scope } = p { Some(scope) } else { None }) {
+			Some(scope) => format!("{scope} can mint tokens with any of your permissions; clfl asks for it only in a plan's own click\n{}", line("next", &format!("clfl login {scope}"))),
+			None => format!("{why}:\n  {}\n{}", short_ids(&texts.join("\n  ")), line("next", "say it again")),
+		};
 		Reply::new(
 			code,
 			json!({"kind": "error", "code": kind, "id": plan.id, "op": plan.steps[0].name, "problem": texts, "problems": problems, "next": "say it again; clfl makes a new plan against the server as it is now"}),
-			format!("{why}:\n  {}\nnext: say it again", texts.join("\n  ")),
+			human,
 		)
 	}
 
@@ -833,8 +1248,8 @@ impl App {
 	/// terminal with a browser, a consent reply with a pending id for an agent.
 	async fn consent(&mut self, missing: BTreeSet<Scope>, plan: &Plan, grant: &auth::Grant) -> Result<Consented, ClflError> {
 		let esc = self.lens.as_ref().map(|l| l.escalating.clone()).unwrap_or_default();
-		if let Some(s) = missing.iter().find(|s| esc.contains(*s)) {
-			return Ok(Consented::Stop(self.refuse_plan(plan, &Repertoire { server: String::new(), fingerprint: plan.repertoire.clone(), ops: vec![], scopes_supported: BTreeSet::new(), changed: None }, vec![Problem::Escalating { scope: s.clone() }])));
+		if let Some(s) = guard::refused_scope(guard::Into::Login, &missing, &esc) {
+			return Ok(Consented::Stop(self.refuse_plan(plan, &Repertoire { server: String::new(), fingerprint: plan.repertoire.clone(), ops: vec![], scopes_supported: BTreeSet::new(), changed: None }, vec![Problem::Escalating { scope: s }])));
 		}
 		let ms = scopes_line(&missing);
 		let mut notes = Vec::new();
@@ -886,7 +1301,9 @@ impl App {
 				return Ok(Reply::new(Code::Proposed, json!({"kind": "error", "code": "needs_yes", "plan": plan.id, "next": format!("clfl run {id}{} yes", if self.o.undo { " undo" } else { "" })}), format!("say: clfl run {id} yes")));
 			}
 			for s in &plan.steps {
-				say(false, &format!("  {}", plan::step_line(s)));
+				for l in step_lines(s) {
+					say(false, &l);
+				}
 			}
 			if !render::is_yes(&render::prompt("run it? [y/N]")) {
 				return Ok(Reply::new(Code::Proposed, json!({"kind": "plan", "id": plan.id, "next": format!("clfl run {id} yes")}), format!("not run. later: clfl run {id} yes")));
@@ -899,9 +1316,12 @@ impl App {
 	/// A plan grant: the server's consent for exactly `scopes`, bound to this plan and its digest.
 	/// The tokens stay in this process, run this plan only, and are revoked when it ends.
 	async fn click(&mut self, plan: Plan, rep: &Repertoire, scopes: BTreeSet<Scope>, finish: Option<String>) -> Result<Reply, ClflError> {
+		// decision 0004 as amended 2026-12-16: an escalating scope is asked for here, in a click bound
+		// to this plan and given back when it ends, because the user's words chose the op that needs
+		// it. It never enters the login on its own (consent refuses it).
 		let esc = self.lens.as_ref().map(|l| l.escalating.clone()).unwrap_or_default();
-		if let Some(s) = scopes.iter().find(|s| esc.contains(*s)) {
-			return Ok(self.refuse_plan(&plan, rep, vec![Problem::Escalating { scope: s.clone() }]));
+		if let Some(s) = guard::refused_scope(guard::Into::PlanClick, &scopes, &esc) {
+			return Ok(self.refuse_plan(&plan, rep, vec![Problem::Escalating { scope: s }]));
 		}
 		let bound = Bound { plan: plan.id.clone(), digest: plan.digest() };
 		let run_ref = self.run_ref.clone().unwrap_or_else(|| plan.id.clone());
@@ -911,7 +1331,10 @@ impl App {
 			None if !self.o.headless && auth::can_open_browser() => {
 				// the person sees clfl's plan before the server's page when no terminal showed it
 				let grant = auth::grant(&self.st)?.unwrap_or(auth::Grant { scopes: BTreeSet::new(), expires_at: 0 });
-				say(self.json, &format!("needs: {} - one click in the browser, for this plan only", scopes_line(&scopes)));
+				// a plan the person just saw at this terminal already said what it needs
+				if self.run_ref.is_some() || !terminal {
+					say(self.json, &line("needs", &format!("{} ({})", scopes_line(&scopes), self.click_text(&scopes))));
+				}
 				Consent::Browser { show: (!terminal).then(|| self.plan_text(&plan, rep, &grant, &[])) }
 			}
 			None => Consent::Pending { plan: Some(plan.id.clone()) },
@@ -928,7 +1351,7 @@ impl App {
 					json!({"kind": "consent", "plan": plan.id, "url": url, "pending": pending, "asking": asking, "missing": scopes, "missingScope": scopes.iter().next(),
 						"approval": {"by": "click", "who": "the account owner", "scopes": scopes}, "notes": notes,
 						"next": format!("show the person the plan and this url; only their click runs it. After they click Authorize: clfl run {run_ref} finish=<the address they land on>")}),
-					format!("plan {} needs {ms}, for this plan only: the account owner clicks Authorize on the server's page\nopen: {url}\nthen: clfl run {run_ref} finish=<the address you land on>", plan.id),
+					format!("plan {} needs {ms} - {}: the account owner clicks Authorize on the server's page\nopen: {url}\nthen: clfl run {run_ref} finish=<the address you land on>", plan.id, self.click_text(&scopes)),
 				))
 			}
 			Ensured::Login(..) => unreachable!("a plan consent never returns a login"),
@@ -936,14 +1359,30 @@ impl App {
 	}
 
 	/// Run a plan on its own grant, then give the grant back, whatever happened.
-	async fn run_held(&mut self, plan: Plan, rep: &Repertoire, g: auth::PlanGrant) -> Result<Reply, ClflError> {
+	async fn run_held(&mut self, mut plan: Plan, rep: &Repertoire, g: auth::PlanGrant) -> Result<Reply, ClflError> {
 		let scopes = g.scopes();
 		let esc = self.lens.as_ref().map(|l| l.escalating.clone()).unwrap_or_default();
 		let held = auth::Grant { scopes: scopes.clone(), expires_at: 0 };
 		let mut mcp = McpClient::new(&self.st.server(), g.access(), None);
-		let ran = match guard::check(plan.clone(), rep, &held, &esc) {
-			Err(problems) => Err(self.refuse_plan(&plan, rep, problems)),
-			Ok(c) => Ok(runner::run(c, &mut mcp, rep, self.lens.as_ref(), &self.st).await),
+		// the rows the body still has to pick, read on this click's own grant
+		let picked = match self.pick(&mut plan, &mut mcp, rep, &held, true).await {
+			Ok(()) => Ok(()),
+			Err(PickStop::Reply(r)) => Err(r),
+			Err(PickStop::Needs(s)) => {
+				let next = format!("clfl run {} yes", self.run_ref.clone().unwrap_or_else(|| plan.id.clone()));
+				Err(Reply::new(
+					Code::NeedsConsent,
+					json!({"kind": "error", "code": "missing_scope", "plan": plan.id, "missing": s, "next": next}),
+					format!("the server also wants {} to read what this plan picks; nothing was written. Ask again for a click that covers it: {next}", scopes_line(&s)),
+				))
+			}
+		};
+		let ran = match picked {
+			Err(r) => Err(r),
+			Ok(()) => match guard::check(plan.clone(), rep, &held, &esc) {
+				Err(problems) => Err(self.refuse_plan(&plan, rep, problems)),
+				Ok(c) => Ok(runner::run(c, &mut mcp, rep, self.lens.as_ref(), &self.st).await),
+			},
 		};
 		let revoked = auth::release(g).await;
 		let mut r = match ran {
@@ -954,7 +1393,7 @@ impl App {
 					Code::Done,
 					json!({"kind": "result", "plan": done.id, "op": done.steps[0].name, "args": done.steps[0].args_json(), "notes": done.notes, "reading": done.reading, "value": value,
 						"undo": done.undo.as_ref().map(|_| format!("clfl run {} undo yes", done.id))}),
-					format!("ran {}: {}", done.id, pyjson(value)),
+					self.ran_text(&done, value),
 				),
 				Some(Observation::MissingScope { step, scope, .. }) => {
 					self.learn(&done.steps[*step].op, scope)?;
@@ -975,20 +1414,16 @@ impl App {
 		if let Some(obj) = r.json.as_object_mut() {
 			obj.insert("approval".into(), json!({"by": "click", "scopes": scopes, "revoked": revoked}));
 		}
-		r.human.push_str(&format!(
-			"\ngave back {} ({})",
-			scopes_line(&scopes),
-			if revoked { "revoked at the server" } else { "the server did not confirm the revoke; the grant ends when its token expires" }
-		));
+		r.human.push_str(if revoked { "\ngave back the plan's grant" } else { "\ngave back the plan's grant (the server did not confirm; it ends when its token expires)" });
 		Ok(r)
 	}
 
 	fn show(&self, id: &str) -> Result<Reply, ClflError> {
 		let p = Plan::load(&self.st, id)?;
 		let human = format!(
-			"plan {}  ({:?})\n  said: {}\n{}\n  from: {}\n  log: {}",
+			"plan {}  ({})\n  said: {}\n{}\n  from: {}\n  log: {}",
 			p.id,
-			p.state,
+			state_text(&p.state),
 			p.said,
 			p.steps.iter().map(|s| format!("  {}  [{}]", plan::step_line(s), s.args.iter().map(|(k, a)| format!("{k}: {}", prov(&a.from))).collect::<Vec<_>>().join(", "))).collect::<Vec<_>>().join("\n"),
 			if p.notes.is_empty() { "-".into() } else { p.notes.join("; ") },
@@ -1018,6 +1453,10 @@ impl App {
 				let said = q.said.iter().chain(words).cloned().collect();
 				return self.intent(said, steer).await;
 			}
+			Then::Pick { op, words } => {
+				steer.chosen = Some(op.clone());
+				steer.pick = Some(words.clone());
+			}
 			Then::Other => return Err(ClflError::usage("say it in other words").next("clfl <what you want done>")),
 		}
 		self.intent(q.said.clone(), steer).await
@@ -1036,7 +1475,7 @@ impl App {
 			Outcome::Lookup(p) => p.op.clone(),
 			Outcome::Ask(q) => match q.choices.iter().find_map(|c| if let Then::Op(o) = &c.then { Some(o.clone()) } else { None }) {
 				Some(o) if q.choices.iter().filter(|c| matches!(c.then, Then::Op(_))).count() == 1 => o,
-				_ => return self.ask(q),
+				_ => return self.ask(q).await,
 			},
 			Outcome::Near { near, .. } => {
 				let names: Vec<String> = near.iter().filter_map(|n| rep.op(n)).map(|o| o.name.clone()).collect();
@@ -1109,6 +1548,18 @@ fn match_template(t: &str, path: &str) -> Option<Vec<(String, String)>> {
 	Some(out)
 }
 
+fn state_text(s: &PlanState) -> String {
+	match s {
+		PlanState::Proposed => "proposed".into(),
+		PlanState::Checked => "proposed, passes the guard".into(),
+		PlanState::Confirmed => "confirmed".into(),
+		PlanState::Running { done } => format!("running, {done} steps done"),
+		PlanState::Done => "done".into(),
+		PlanState::Refused { why } => format!("refused: {}", why.text()),
+		PlanState::Partial { done, why } => format!("stopped after {done} steps: {}", why.text()),
+	}
+}
+
 fn prov(p: &Provenance) -> String {
 	match p {
 		Provenance::Typed => "typed".into(),
@@ -1116,6 +1567,7 @@ fn prov(p: &Provenance) -> String {
 		Provenance::History { entry } => format!("history #{entry}"),
 		Provenance::Read { step } => format!("read in step {step}"),
 		Provenance::Lookup { read, how } => format!("found by {read}: {how}"),
+		Provenance::Shape { said } => format!("built from your words {said:?}"),
 		Provenance::Model { model, said, .. } => format!("model {model} from {said:?}"),
 	}
 }

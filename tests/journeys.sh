@@ -129,7 +129,7 @@ drive 23-read-after-undo --pipe -- dns records skyisnt.blue
 check intent-undo-run "[ \"\$(j 23-undo .approval.by)\" = click ] && [ \"\$(j 23-read-after-undo '.value[]|select(.name==\"lifeq-demo.skyisnt.blue\")|.content')\" = canned.skyisnt.blue ] && tail -n 1 '$RUN/browser.log' | grep -q 'plan=shown page=shown'"
 
 drive 24-purge --expect 'run it\?' --send 'y\n' -- purge cache abicoca.pt
-check refusal-one-click "[ $RC = 0 ] && has 24-purge 'needs: cache_purge.write - one click in the browser' && has 24-purge 'gave back cache_purge.write (revoked at the server)' && has 24-purge '{\"purged\": \"abicoca.pt\"}' && ! grep -q 'NEVER SAW' '$EV/24-purge.txt'"
+check refusal-one-click "[ $RC = 0 ] && has 24-purge 'needs:   cache_purge.write (one browser click, this plan only)' && has 24-purge 'gave back the plan' && ! has 24-purge 'did not confirm' && has 24-purge '{\"purged\": \"abicoca.pt\"}' && ! grep -q 'NEVER SAW' '$EV/24-purge.txt'"
 
 # a short record name is read under its zone: the undo finds the prior value, and the consent still
 # comes before any write reaches the server
@@ -298,6 +298,33 @@ check each-zone-name "[ $RC = 0 ] && [ \"\$(j 63-each-name '[.value.result[]|\"\
 drive 64-scope --pipe -- GET /user/billing/history
 check refusal-insufficient-scope "[ $RC = 3 ] && [ \"\$(j 64-scope .missingScope)\" = billing:read ] && j 64-scope .next | grep -q 'clfl login finish='" \
 	"exit $RC $(j 64-scope .code): $(j 64-scope .message)"
+# decision 0004 as amended 2026-12-16: words that ask for an API token choose the op that needs the
+# escalating scope, so the plan's own click asks for it, for that plan only. The body comes from the
+# words: the permission groups are read on that click (the list needs the same scope) and picked by
+# the words left over ("Edit" is the API's "Write"). The login never holds the scope.
+TOKSAID='Create a Cloudflare API token with Account, Cloudflare Pages, Edit permission'
+drive 70-token-plan --pipe -- $TOKSAID
+TP=$(j 70-token-plan .id)
+check token-plan-from-words "[ $RC = 11 ] && [ \"\$(j 70-token-plan .op)\" = 'POST /accounts/{account_id}/tokens' ] && [ \"\$(j 70-token-plan .args.body.name)\" = \"$TOKSAID\" ] && [ \"\$(j 70-token-plan '.args.body.policies[0].resources|keys[0]')\" = com.cloudflare.api.account.0f1e2d3c4b5a69788796a5b4c3d2e1f0 ] && [ \"\$(j 70-token-plan '.needs|join(\" \")')\" = account-api-tokens.write ] && [ \"\$(j 70-token-plan '.problems|length')\" = 0 ] && j 70-token-plan .pick.words | grep -q Pages && ! j 70-token-plan '.notes|join(\" \")' | grep -q 'did not use'" \
+	"exit $RC $(j 70-token-plan .kind): $(j 70-token-plan .message) needs $(j 70-token-plan '.needs') problems $(j 70-token-plan '.problems') notes $(j 70-token-plan '.notes')"
+drive 71-token-run --pipe --no-browser -- run "$TP" yes
+check token-click-asks-escalating "grep -q 'exit: 3 ' '$EV/71-token-run.txt' && [ \"\$(j 71-token-run .kind)\" = consent ] && [ \"\$(j 71-token-run '.asking|join(\" \")')\" = account-api-tokens.write ] && [ \"\$(jq '.tokens|length' '$RUN/server/store.json')\" = 0 ]" \
+	"exit $(grep -o 'exit: [0-9]*' "$EV/71-token-run.txt") $(j 71-token-run .kind) $(j 71-token-run .code): $(j 71-token-run .message)"
+RED=$("$H/fake_browser.py" print "$(j 71-token-run .url)")
+drive 72-token-finish --pipe -- run "$TP" "finish=$RED"
+check token-created "[ $RC = 0 ] && [ \"\$(j 72-token-finish .approval.by)\" = click ] && [ \"\$(j 72-token-finish .approval.revoked)\" = true ] && j 72-token-finish '.value.result.value // .value.value' | grep -q '^fakecftoken_' && [ \"\$(jq -r '.tokens[0].policies[0].permission_groups|map(.id)|join(\" \")' '$RUN/server/store.json')\" = 8d28297797f24fb8a0c332fe0866ec89 ] && j 72-token-finish '.notes|join(\" \")' | grep -q 'permission groups: picked Pages Write: your words name it'" \
+	"exit $RC $(j 72-token-finish .kind) $(j 72-token-finish .code): $(j 72-token-finish .message) tokens $(jq -c .tokens "$RUN/server/store.json")"
+drive 73-token-whoami --pipe -- whoami json
+check token-scope-not-at-rest "! j 73-token-whoami '.scopes|join(\" \")' | grep -q account-api-tokens"
+# a person at a terminal: one y, one click, the secret on its own line, said to be shown once
+drive 74-token-tty --expect 'run it\?' --send 'y\n' -- $TOKSAID
+check token-tty-shown-once "grep -q 'exit: 0 ' '$EV/74-token-tty.txt' && grep -q '^value: *fakecftoken_' '$EV/74-token-tty.txt' && grep -q 'shown once' '$EV/74-token-tty.txt' && grep -q 'can mint tokens with any of your permissions' '$EV/74-token-tty.txt' && grep -q '^plan [0-9a-z]*  write  not run' '$EV/74-token-tty.txt' && grep -q '^perms: *chosen at run time from' '$EV/74-token-tty.txt' && grep -q '^account: [0-9a-f]\\{8\\}… (your only account)' '$EV/74-token-tty.txt' && grep -q '^perms: *picked Pages Write: your words name it' '$EV/74-token-tty.txt' && [ \"\$(jq '.tokens|length' '$RUN/server/store.json')\" = 2 ]" \
+	"$(tail -n 12 "$EV/74-token-tty.txt")"
+# words that name several groups: at a terminal the question is asked inline, after the click, and the
+# answer fills the body on the grant still held (no second click)
+drive 75-token-ask --expect 'run it\?' --send 'y\n' --expect 'which one\?' --send '4\n' -- Create a Cloudflare API token with pages
+check token-tty-question-inline "grep -q 'exit: 0 ' '$EV/75-token-ask.txt' && grep -q 'perms: *picked Pages Write: your choice' '$EV/75-token-ask.txt' && ! grep -q 'clfl answer' '$EV/75-token-ask.txt' && [ \"\$(jq -r '.tokens[2].policies[0].permission_groups|map(.id)|join(\" \")' '$RUN/server/store.json')\" = 8d28297797f24fb8a0c332fe0866ec89 ] && [ \$(grep -c 'opening browser' '$EV/75-token-ask.txt') = 1 ]" \
+	"$(tail -n 20 "$EV/75-token-ask.txt")"
 finish
 
 echo "journeys: $PASS passed, $FAIL failed"

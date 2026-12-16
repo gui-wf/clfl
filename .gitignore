@@ -7,3 +7,4 @@ eval/decide/scratch/
 eval/recall/scratch/
 eval/fill/scratch/
 /dist/
+.direnv/

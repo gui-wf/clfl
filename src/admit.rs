@@ -52,6 +52,8 @@ pub enum Then {
 	/// Say the same words again with these added (`zone_id=abicoca.pt`): the user's choice makes the
 	/// value typed, whatever suggested it.
 	Say { op: OpId, words: Vec<String> },
+	/// Say the same words again, with these as the words a lens shape picks its rows by.
+	Pick { op: OpId, words: Vec<String> },
 	/// Say it in other words.
 	Other,
 }
@@ -78,7 +80,7 @@ pub enum Outcome {
 	RunRead(Plan),
 	Propose(Plan),
 	Ask(Question),
-	Near { said: String, near: Vec<OpId>, notes: Vec<String> },
+	Near { said: String, near: Vec<OpId>, guess: Option<OpId>, notes: Vec<String> },
 	/// A parameter the words left open that a lens read can fill: run the read, then say it again.
 	Lookup(crate::resolve::Pending),
 }

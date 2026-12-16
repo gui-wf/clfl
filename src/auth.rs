@@ -641,7 +641,12 @@ async fn browser(st: &Store, needed: &BTreeSet<Scope>, hold: &Holding, show: Opt
 	let (p, url) = begin(st, needed, &format!("http://127.0.0.1:{port}/callback"), None, hold, notes).await?;
 	let page = show.map(|s| plan_page(&s, &url));
 	let open = if page.is_some() { format!("http://127.0.0.1:{port}/plan") } else { url.clone() };
-	say(&format!("opening the browser to grant: {}{}", p.scopes.join(" "), if matches!(hold, Holding::Plan(_)) { " (for this plan only)" } else { "" }));
+	say(&format!("opening browser ({}{})", p.scopes.join(" "), if matches!(hold, Holding::Plan(_)) { ", this plan only" } else { "" }));
+	// Cloudflare's page preselects a request of reads only; one holding a write opens with nothing
+	// chosen (its PRESELECT is false, 2026-12-16), so say the one choice that grants exactly it
+	if p.scopes.iter().any(|s| s.ends_with(".write")) {
+		say("on the page choose \"Requested scopes\", then Continue");
+	}
 	let mut child = match opener(&open) {
 		Some(mut c) => c.stdin(std::process::Stdio::null()).stdout(std::process::Stdio::null()).spawn().ok(),
 		None => None,
@@ -649,22 +654,10 @@ async fn browser(st: &Store, needed: &BTreeSet<Scope>, hold: &Holding, show: Opt
 	if child.is_none() {
 		say(&format!("open this address and click Authorize:\n  {url}"));
 	}
-	say("waiting for the browser; or paste the address you land on and press Enter");
+	say("waiting\u{2026} or paste the address you land on + Enter");
 	// a pasted address races the listener; only on a terminal, so a pipe never blocks on stdin
-	let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
-	if std::io::IsTerminal::is_terminal(&std::io::stdin()) {
-		std::thread::spawn(move || {
-			let mut line = String::new();
-			while std::io::stdin().read_line(&mut line).map(|n| n > 0).unwrap_or(false) {
-				if !line.trim().is_empty() && tx.send(line.trim().to_string()).is_err() {
-					break;
-				}
-				line.clear();
-			}
-		});
-	} else {
-		drop(tx);
-	}
+	let term = std::io::IsTerminal::is_terminal(&std::io::stdin());
+	let mut tick = tokio::time::interval(Duration::from_millis(150));
 	let landed = tokio::time::timeout(Duration::from_secs(300), async {
 		loop {
 			tokio::select! {
@@ -672,8 +665,8 @@ async fn browser(st: &Store, needed: &BTreeSet<Scope>, hold: &Holding, show: Opt
 					let Ok((sock, _)) = a else { continue };
 					if let Some(q) = callback(sock, page.as_deref()).await { return Some(format!("http://127.0.0.1:{port}/callback?{q}")); }
 				}
-				// a closed channel (no terminal) disables this branch, so the listener alone decides
-				Some(l) = rx.recv() => return Some(l),
+				// a pasted line is taken only while waiting; no terminal, and the listener alone decides
+				_ = tick.tick(), if term => if let Some(l) = crate::render::try_line().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()) { return Some(l) },
 			}
 		}
 	})

@@ -308,7 +308,7 @@ fn new_question(said: &[String], text: String, choices: Vec<(String, Then)>, not
 	}
 }
 
-fn cosine(a: &[f32], b: &[f32]) -> f32 {
+pub fn cosine(a: &[f32], b: &[f32]) -> f32 {
 	let (mut d, mut na, mut nb) = (0.0, 0.0, 0.0);
 	for (x, y) in a.iter().zip(b) {
 		d += x * y;
@@ -621,6 +621,7 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 			// stage 3 and 4: meaning builds a shortlist, the decision model would re-rank it.
 			// Neither admits anything here, so the answer is near, with the reason shown.
 			let mut near: Vec<OpId> = all.iter().filter(|c| c.covered > 0).take(3).map(|c| c.op.clone()).collect();
+			let mut guess: Option<OpId> = None;
 			match meaning(&cx, &mut notes).await {
 				Ok(short) => {
 					notes.push(format!("meaning ({}) proposes a shortlist only; it never runs anything on its own", cx.engine.name()));
@@ -631,6 +632,7 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 						Ok(Some(i)) => {
 							near.retain(|n| *n != short[i]);
 							near.insert(0, short[i].clone());
+							guess = Some(short[i].clone());
 							notes.push(format!("{} reads it as {}; it asks, it does not run", spirivia_infer_client::GRANITE_LM, choices[i].0));
 						}
 						Ok(None) => notes.push(format!("{} found none of the {} closest operations to be what you mean", spirivia_infer_client::GRANITE_LM, choices.len())),
@@ -657,7 +659,7 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 				by.sort_by(|a, b| b.0.total_cmp(&a.0));
 				near = by.into_iter().take(3).map(|x| x.1.id.clone()).collect();
 			}
-			return Ok(Outcome::Near { said, near, notes });
+			return Ok(Outcome::Near { said, near, guess, notes });
 		}
 		let best = full[0];
 		let ties: Vec<&&Candidate> = full.iter().filter(|c| c.covered == best.covered && c.of == best.of && rank(c) == rank(best)).collect();
@@ -799,6 +801,7 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 	if !left.is_empty() {
 		notes.push(format!("did not use: {}", left.join(" ")));
 	}
+	let unused = left.clone();
 	let mut missing: Vec<String> = required.iter().filter(|p| !args.contains_key(*p)).cloned().collect();
 	// stage 5: a generative model may fill what the words did not say, but only with a run of the
 	// user's own words left over; a value it made up is a suggestion in the question, never an
@@ -844,7 +847,8 @@ pub async fn resolve(cx: Context<'_>, admit: &Admission) -> Result<Outcome, Clfl
 		q.notes.push(format!("next: clfl {} {}=<value>", cx.input.words.join(" "), missing[0]));
 		return Ok(Outcome::Ask(q));
 	}
-	let plan = Plan::one(&said, op, args, cx.rep, notes);
+	let mut plan = Plan::one(&said, op, args, cx.rep, notes);
+	plan.unused = unused;
 	Ok(admit.decide(stage, plan))
 }
 
